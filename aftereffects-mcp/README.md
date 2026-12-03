@@ -17,7 +17,11 @@ After Effects has no network API, so a small ScriptUI panel runs inside AE. It w
    cd aftereffects-mcp
    npm install
    ```
-2. **Install the panel.** Copy `ae-panel/AE-MCP-Bridge.jsx` into AE's ScriptUI Panels folder:
+2. **Install the panel** into After Effects:
+   ```bash
+   npm run install-panel
+   ```
+   This finds After Effects 2026 (or your newest version) and copies `ae-panel/AE-MCP-Bridge.jsx` into its ScriptUI Panels folder. On macOS you may need `sudo`. On Windows, run the terminal as Administrator. If After Effects is installed somewhere unusual, add `-- --ae-dir "<install folder>"`. To install by hand, copy the file into:
    - Windows: `C:\Program Files\Adobe\Adobe After Effects 2026\Support Files\Scripts\ScriptUI Panels\`
    - macOS: `/Applications/Adobe After Effects 2026/Scripts/ScriptUI Panels/`
 3. **Allow file access.** In AE, enable **Settings → Scripting & Expressions → Allow Scripts to Write Files and Access Network**, then restart AE.
@@ -40,7 +44,11 @@ After Effects has no network API, so a small ScriptUI panel runs inside AE. It w
    ```bash
    claude mcp add after-effects -- node /absolute/path/to/aftereffects-mcp/src/index.js
    ```
-6. Ask Claude to **"ping After Effects"** to check the connection.
+6. **Check the connection:**
+   ```bash
+   npm run doctor
+   ```
+   It checks Node, the brand kit and the bridge folder, then pings After Effects, and says what to fix if any of them fail. Once it passes, ask Claude to **"ping After Effects"**.
 
 ## Tools
 
