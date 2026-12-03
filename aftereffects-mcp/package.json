@@ -9,6 +9,8 @@
   },
   "scripts": {
     "start": "node src/index.js",
+    "install-panel": "node scripts/install-panel.js",
+    "doctor": "node scripts/doctor.js",
     "test": "node --test test/*.test.js"
   },
   "engines": {
