@@ -58,12 +58,24 @@ After Effects has no network API, so a small ScriptUI panel runs inside AE. It w
 | Compositions | `create_composition`, `set_comp_settings`, `precompose`, `add_comp_to_comp` |
 | Layers | `add_text_layer`, `add_solid_layer` (also adjustment layers), `add_shape_layer`, `add_null_layer`, `set_layer_properties`, `duplicate_layer`, `delete_layer` |
 | Animation | `set_keyframes` (ease / strong ease / linear / hold), `set_property`, `apply_expression`, `apply_effect` |
+| Music sync | `add_music`, `audio_to_keyframes` (beat times, beat markers, drive any property from loudness), `add_markers` |
 | Project & render | `import_file`, `save_project`, `open_project`, `add_to_render_queue`, `render` |
 | Advanced (off by default) | `run_script`: arbitrary ExtendScript |
 
 Comps can be named by name or id, or left out to use the active comp. Layers can be named by name or 1-based index. Property paths can be short (`"Position"`) or full (`"Effects/Gaussian Blur/Blurriness"`), using display names or match names. Use `inspect_layer` to find effect parameter names.
 
 Every command runs as one AE undo step (`Edit → Undo MCP: <command>`).
+
+## Music sync (Suno and other songs)
+
+Suno has no public API, so make the song in Suno, download it (WAV is best, MP3 is fine) and give Claude the file's path. Then ask things like:
+
+- *"Make a 1080×1920 comp for ~/Music/launch-song.wav"*: `add_music` with `newComp` creates a brand-default comp that ends with the song.
+- *"Put markers at 0:08 Verse, 0:30 Chorus (15 s) and 1:00 Drop"*: `add_markers`.
+- *"Make the logo pulse with the beat"*: `audio_to_keyframes` runs AE's **Convert Audio to Keyframes** and links the logo's Scale to the loudness with an expression (`from` when silent, `to` at the loudest moment).
+- *"Cut the text on the beats"*: `audio_to_keyframes` returns the beat times (loud peaks), so Claude can place keyframes or layer in-points on them. `markBeats` also drops a marker on every beat.
+
+Tune beat detection with `peakThreshold` (fraction of the loudest moment, default 0.6) and `minBeatGap` (seconds, default 0.25). `audio_to_keyframes` finds AE's command by its English menu name, so it needs After Effects running in English.
 
 ## Company brand kit
 
