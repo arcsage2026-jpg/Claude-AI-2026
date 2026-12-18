@@ -30,7 +30,9 @@ export function loadPanel({ bridgeDir, allowRawScript = false }) {
     }
     get numKeys() { return this.keys.length; }
     setValue(v) { this.value = v; }
-    setValueAtTime(t, v) { this.value = v; }
+    setValueAtTime(t, v) { const i = this.keys.findIndex((k) => k.time === t); if (i >= 0) this.keys[i].value = v; else this.setValueAtKey(this.addKey(t), v); }
+    keyTime(i) { return this.keys[i - 1].time; }
+    keyValue(i) { return this.keys[i - 1].value; }
     addKey(t) { this.keys.push({ time: t }); this.keys.sort((a, b) => a.time - b.time); return this.keys.findIndex((k) => k.time === t) + 1; }
     removeKey(i) { this.keys.splice(i - 1, 1); }
     setValueAtKey(i, v) { this.keys[i - 1].value = v; }
@@ -101,6 +103,7 @@ export function loadPanel({ bridgeDir, allowRawScript = false }) {
           new Property('Opacity', 'ADBE Opacity', 100),
         ]),
         new Group('Effects', 'ADBE Effect Parade', [], effects),
+        new Property('Marker', 'ADBE Marker', null, PropertyValueType.NO_VALUE),
         ...extra,
       ];
     }
@@ -135,6 +138,7 @@ export function loadPanel({ bridgeDir, allowRawScript = false }) {
     constructor(name, width, height, pixelAspect, duration, frameRate) {
       Object.assign(this, { id: nextId++, name, width, height, pixelAspect, duration, frameRate, bgColor: [0, 0, 0], time: 0, workAreaStart: 0, workAreaDuration: duration });
       this._layers = [];
+      this.markerProperty = new Property('Marker', 'ADBE Marker', null, PropertyValueType.NO_VALUE);
       const comp = this;
       const add = (l) => { comp._layers.unshift(l); return l; };
       this.layers = {
@@ -146,7 +150,15 @@ export function loadPanel({ bridgeDir, allowRawScript = false }) {
           l.source = Object.assign(new FootageItem(), { mainSource: Object.assign(new SolidSource(), { color }) });
           return l;
         },
-        add: (item) => { const l = add(new AVLayer(comp, item.name)); l.source = item; return l; },
+        add: (item) => {
+          const l = add(new AVLayer(comp, item.name));
+          l.source = item;
+          if (item.hasAudio) {
+            l.hasAudio = true;
+            l.children.push(new Group('Audio', 'ADBE Audio Group', [new Property('Audio Levels', 'ADBE Audio Levels', [0, 0], PropertyValueType.TwoD)]));
+          }
+          return l;
+        },
       };
     }
     get numLayers() { return this._layers.length; }
@@ -163,6 +175,15 @@ export function loadPanel({ bridgeDir, allowRawScript = false }) {
     renderQueue: { numItems: 0 },
     get numItems() { return this.items.length; },
     item(i) { return this.items[i - 1]; },
+  };
+  // Audio files import as a 95.5 s song; anything else as silent footage.
+  project.importFile = (opts) => {
+    const name = path.basename(opts.file.fsName);
+    const audio = /\.(wav|mp3|aif+|m4a)$/i.test(name);
+    const item = Object.assign(new FootageItem(), { id: nextId++, name, duration: audio ? 95.5 : 5, hasAudio: audio });
+    item.remove = () => project.items.splice(project.items.indexOf(item), 1);
+    project.items.push(item);
+    return item;
   };
   project.items.addComp = (...a) => { const c = new CompItem(...a); project.items.push(c); return c; };
 
@@ -182,6 +203,20 @@ export function loadPanel({ bridgeDir, allowRawScript = false }) {
     preferences: { getPrefAsLong: () => 1 },
     scheduleTask: (code) => { tasks.push(code); return tasks.length; },
     cancelTask: () => {},
+    findMenuCommandId: (n) => (n === 'Convert Audio to Keyframes' ? 2154 : 0),
+    // Fake waveform at 10 keys/s: quiet (10) with a loud hit (50) every 0.5 s.
+    executeCommand: (id) => {
+      const comp = project.activeItem;
+      if (id !== 2154 || !comp || !comp._layers.some((l) => l.selected && l.hasAudio)) return;
+      const l = comp.layers.addNull();
+      l.name = 'Audio Amplitude';
+      const parade = l.property('ADBE Effect Parade');
+      for (const ch of ['Left Channel', 'Right Channel', 'Both Channels']) {
+        const slider = new Property('Slider', 'ADBE Slider Control-0001', 0);
+        for (let k = 0; k <= 20; k++) slider.setValueAtTime(k / 10, k % 5 === 0 ? 50 : k % 5 === 1 ? 30 : 10);
+        parade.children.push(new Group(ch, 'ADBE Slider Control', [slider]));
+      }
+    },
     beginUndoGroup: (n) => undo.push(n),
     endUndoGroup: () => {},
   };
@@ -218,7 +253,8 @@ export function loadPanel({ bridgeDir, allowRawScript = false }) {
 
   const context = vm.createContext({
     app, File, Folder, Panel, Window, CompItem, FolderItem, FootageItem, SolidSource,
-    TextLayer, ShapeLayer, CameraLayer, LightLayer, AVLayer, KeyframeEase, ImportOptions: function () {},
+    TextLayer, ShapeLayer, CameraLayer, LightLayer, AVLayer, KeyframeEase, ImportOptions: function (f) { this.file = f; },
+    MarkerValue: function (c) { this.comment = c; this.duration = 0; this.label = 0; },
     PropertyType, PropertyValueType, KeyframeInterpolationType, ParagraphJustification,
     alert: (m) => { throw new Error(`alert: ${m}`); },
     JSON: undefined, // ExtendScript has no JSON — the panel must bring its own
