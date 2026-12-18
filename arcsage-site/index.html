@@ -104,6 +104,10 @@
   .facts span{color:var(--ink-soft);font-size:.95rem}
   @media (max-width:860px){.split{grid-template-columns:1fr}}
   @media (max-width:480px){.facts{grid-template-columns:1fr}}
+  .terms{grid-template-columns:repeat(3,minmax(0,1fr));margin-top:0}
+  .terms span{display:block;margin-top:4px}
+  @media (max-width:860px){.terms{grid-template-columns:repeat(2,minmax(0,1fr))}}
+  @media (max-width:480px){.terms{grid-template-columns:1fr}}
 
   /* work */
   .reel{display:grid;grid-template-columns:1fr 1fr;gap:16px}
@@ -212,7 +216,7 @@
         <ul class="facts">
           <li><strong>One point of contact</strong><span>Talk directly to your director, always.</span></li>
           <li><strong>Built in Ahmedabad</strong><span>For authors, publishers and brands in India and abroad.</span></li>
-          <li><strong>Clear usage rights</strong><span>Agreed on every quote, and yours on full payment.</span></li>
+          <li><strong>Clear usage rights</strong><span>Agreed on every quote and licensed to you on full payment.</span></li>
           <li><strong>A few films at a time</strong><span>Limited commissions so each one gets full attention.</span></li>
         </ul>
       </div>
@@ -228,6 +232,22 @@
       <figure><div class="still"><iframe src="https://www.youtube-nocookie.com/embed/yH1Nn2SeUSo" title="ArcSage work on YouTube, video 3" loading="lazy" allow="accelerometer; encrypted-media; gyroscope; picture-in-picture; fullscreen" allowfullscreen referrerpolicy="strict-origin-when-cross-origin"></iframe></div></figure>
       <figure><div class="still"><iframe src="https://www.youtube-nocookie.com/embed/videoseries?list=PLrn39C446zRfHLHvsd3JO1SmaDLb1wENv" title="ArcSage work on YouTube, playlist" loading="lazy" allow="accelerometer; encrypted-media; gyroscope; picture-in-picture; fullscreen" allowfullscreen referrerpolicy="strict-origin-when-cross-origin"></iframe></div></figure>
     </div>
+  </section>
+
+  <section id="terms" aria-labelledby="terms-h">
+    <h2 id="terms-h">How we work</h2>
+    <p class="intro">The terms behind every ArcSage project. Each commission also gets its own written agreement.</p>
+    <ul class="facts terms">
+      <li><strong>Honest reviews</strong><span>Book reviews give our own opinion. Authors and publishers can correct facts, not opinions, and no review is ever paid for.</span></li>
+      <li><strong>Every connection disclosed</strong><span>Free copies, fees and any film-rights relationship are labelled clearly on the review or post.</span></li>
+      <li><strong>Scope in writing</strong><span>Each project starts with an agreed brief: concept, deliverables, fee, timeline and how the work is accepted. Bigger changes need a signed change order.</span></li>
+      <li><strong>Payment</strong><span>An advance before work starts and the balance on acceptance, as set in each quote. Fees are in rupees, plus GST.</span></li>
+      <li><strong>Revisions and acceptance</strong><span>Two rounds of minor revisions are included. You have five working days to flag anything that doesn't match the agreed brief.</span></li>
+      <li><strong>Rights in the work</strong><span>ArcSage keeps copyright in what it makes. On full payment you get a licence to use the final film as agreed. Paid ads, raw footage and project files are separate.</span></li>
+      <li><strong>Careful use of AI</strong><span>We use commercially licensed tools, never upload a full manuscript without permission, and never create anyone's voice or face without their written consent.</span></li>
+      <li><strong>Film rights for authors</strong><span>ArcSage can take an exclusive option on a book's screen rights for a set period. The author keeps the book's copyright, their screen credit and their legal royalties. Terms are agreed for each book.</span></li>
+      <li><strong>No promised results</strong><span>We don't promise views, sales, ratings or distribution. Unpublished manuscripts, scripts and budgets stay confidential. Indian law applies, with Ahmedabad as the seat.</span></li>
+    </ul>
   </section>
 
   <div class="contact" id="contact">
@@ -254,7 +274,7 @@
 
 <footer>
   <span>ArcSage, a director-led film studio in Ahmedabad, India</span>
-  <span>© <span id="yr">2026</span> ArcSage</span>
+  <span><a href="#terms">How we work</a> · © <span id="yr">2026</span> ArcSage</span>
 </footer>
 
 <script>
