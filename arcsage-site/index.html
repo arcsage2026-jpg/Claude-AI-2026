@@ -1,0 +1,400 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ArcSage — a director-led film studio</title>
+<meta name="description" content="ArcSage is a director-led AI film studio in Ahmedabad making book trailers and story adaptations for authors and publishers, and AI and AI-hybrid brand films for companies, directed end to end by one filmmaker.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Big+Shoulders+Display:wght@500;700;800&family=Instrument+Sans:ital,wght@0,400;0,500;0,600;1,400&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --screen:#E4E7DF;   /* projection-screen sage */
+    --screen-2:#D6DBD0;
+    --ink:#1E2A25;      /* film ink */
+    --ink-soft:#4A5A52;
+    --sage:#6F8F7A;
+    --amber:#E0A13A;    /* sodium-lamp amber */
+    --frame:#13201A;    /* inside the film frame only */
+    --display:"Big Shoulders Display", "Arial Narrow", sans-serif;
+    --body:"Instrument Sans", system-ui, sans-serif;
+    --measure:62ch;
+    --gutter:clamp(20px, 5vw, 72px);
+  }
+  *{box-sizing:border-box}
+  html{scroll-behavior:smooth}
+  @media (prefers-reduced-motion:reduce){html{scroll-behavior:auto}}
+  body{margin:0;background:var(--screen);color:var(--ink);font:400 1.0625rem/1.6 var(--body);-webkit-font-smoothing:antialiased}
+  a{color:inherit}
+  :focus-visible{outline:3px solid var(--amber);outline-offset:3px;border-radius:2px}
+  .skip{position:absolute;left:-999px;top:8px;background:var(--ink);color:var(--screen);padding:8px 14px;z-index:10}
+  .skip:focus{left:8px}
+
+  /* ---------- top bar ---------- */
+  header.bar{display:flex;align-items:center;justify-content:space-between;padding:22px var(--gutter);gap:24px}
+  .mark{display:flex;align-items:center;gap:12px;text-decoration:none}
+  .mark svg{width:34px;height:34px}
+  .mark span{font:800 1.6rem/1 var(--display);letter-spacing:.02em}
+  nav ul{display:flex;gap:clamp(14px,3vw,36px);list-style:none;margin:0;padding:0}
+  nav a{text-decoration:none;font-weight:500;font-size:.98rem;padding:6px 0;border-bottom:2px solid transparent}
+  nav a:hover{border-color:var(--sage)}
+  nav .cta{background:var(--ink);color:var(--screen);padding:9px 16px;border-radius:999px;border:0}
+  nav .cta:hover{background:var(--frame)}
+  @media (max-width:720px){nav li:not(:last-child){display:none}}
+
+  /* ---------- hero: the film frame ---------- */
+  .hero{padding:8px var(--gutter) 0}
+  .frame{position:relative;background:#000;border-radius:6px;overflow:hidden;box-shadow:0 30px 60px -30px rgba(19,32,26,.55)}
+  .bar-top,.bar-bot{background:#000;color:#cfd6cc;display:flex;justify-content:space-between;align-items:center;padding:0 clamp(14px,2.4vw,32px);font-size:.82rem;font-variant-numeric:tabular-nums}
+  .bar-top{height:clamp(30px,4vw,48px)}
+  .bar-bot{min-height:clamp(96px,14vw,190px);align-items:flex-end;padding-bottom:clamp(16px,2.4vw,30px);gap:24px}
+  .viewport{position:relative;aspect-ratio:2.39/1;background:var(--frame)}
+  .viewport canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
+  @media (max-width:640px){.viewport{aspect-ratio:4/3}}
+  .rec{display:flex;align-items:center;gap:8px}
+  .rec i{width:8px;height:8px;border-radius:50%;background:var(--amber);display:inline-block}
+  h1{font:800 clamp(2.6rem,7.4vw,7.4rem)/.86 var(--display);margin:0;color:var(--screen);letter-spacing:-.005em;max-width:14ch}
+  .tc{color:#9aa79f;white-space:nowrap;padding-bottom:.6em}
+  .lede{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:32px;align-items:end;padding:clamp(28px,4vw,52px) 0 0}
+  .lede p{margin:0;max-width:52ch;font-size:clamp(1.08rem,1.5vw,1.3rem);line-height:1.5}
+  .btn{display:inline-flex;align-items:center;gap:10px;background:var(--amber);color:var(--frame);font-weight:600;text-decoration:none;padding:14px 22px;border-radius:999px;white-space:nowrap;border:0;font-size:1rem;cursor:pointer;font-family:var(--body)}
+  .btn:hover{background:#ebb257}
+  @media (max-width:720px){.lede{grid-template-columns:1fr}.tc{display:none}}
+
+  /* ---------- sections ---------- */
+  section{padding:clamp(72px,10vw,140px) var(--gutter) 0}
+  h2{font:800 clamp(2.2rem,5vw,4.4rem)/.92 var(--display);margin:0 0 20px;max-width:18ch}
+  .intro{max-width:var(--measure);color:var(--ink-soft);margin:0 0 44px}
+
+  /* shot list */
+  .shotlist{width:100%;border-collapse:collapse;font-size:1rem}
+  .shotlist caption{text-align:left;color:var(--ink-soft);font-size:.9rem;padding-bottom:10px}
+  .shotlist th{text-align:left;font-weight:600;font-size:.88rem;color:var(--ink-soft);padding:10px 16px 10px 0;border-bottom:2px solid var(--ink)}
+  .shotlist td{padding:22px 16px 22px 0;border-bottom:1px solid #b9c2b5;vertical-align:top}
+  .shotlist td:first-child{font:700 1.7rem/1 var(--display);width:30%;padding-right:24px}
+  .shotlist td.len{white-space:nowrap;font-variant-numeric:tabular-nums;color:var(--ink-soft)}
+  @media (max-width:760px){
+    .shotlist thead{position:absolute;left:-9999px}
+    .shotlist tr{display:block;border-bottom:1px solid #b9c2b5;padding:18px 0}
+    .shotlist td,.shotlist td:first-child{display:block;border:0;padding:4px 0;width:auto}
+    .shotlist td.len::before{content:"Typical runtime: "}
+  }
+
+  /* timeline */
+  .timeline{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(6,minmax(0,1fr));border-top:2px solid var(--ink);counter-reset:step}
+  .timeline li{padding:18px 18px 0 0;position:relative;counter-increment:step}
+  .timeline li::before{content:counter(step);font:700 1rem/1 var(--display);display:inline-grid;place-items:center;width:30px;height:30px;border-radius:50%;background:var(--ink);color:var(--screen);margin-bottom:16px}
+  .timeline li:last-child::before{background:var(--amber);color:var(--frame)}
+  .timeline h3{font:700 1.55rem/1 var(--display);margin:0 0 8px}
+  .timeline p{margin:0;font-size:.96rem;color:var(--ink-soft)}
+  .track{height:10px;margin:22px 0 0;border-radius:3px;background:var(--sage);opacity:.55}
+  .timeline li:nth-child(4) .track{opacity:1}
+  .timeline li:last-child .track{background:var(--amber);opacity:1}
+  @media (max-width:980px){.timeline{grid-template-columns:repeat(2,minmax(0,1fr));row-gap:36px}}
+  @media (max-width:520px){.timeline{grid-template-columns:1fr}}
+
+  /* one director */
+  .split{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,6fr);gap:clamp(32px,6vw,96px);align-items:start}
+  .split blockquote{margin:0;font:700 clamp(1.9rem,3.6vw,3.2rem)/1.02 var(--display);color:var(--ink)}
+  .split .copy p{margin:0 0 1.1em;max-width:var(--measure)}
+  .facts{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:22px 32px;margin:34px 0 0;padding:0;list-style:none}
+  .facts li{border-left:3px solid var(--sage);padding-left:14px}
+  .facts strong{display:block;font-weight:600}
+  .facts span{color:var(--ink-soft);font-size:.95rem}
+  @media (max-width:860px){.split{grid-template-columns:1fr}}
+  @media (max-width:480px){.facts{grid-template-columns:1fr}}
+  .terms{grid-template-columns:repeat(3,minmax(0,1fr));margin-top:0}
+  .terms span{display:block;margin-top:4px}
+  @media (max-width:860px){.terms{grid-template-columns:repeat(2,minmax(0,1fr))}}
+  @media (max-width:480px){.terms{grid-template-columns:1fr}}
+
+  /* work */
+  .reel{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+  .reel figure{margin:0}
+  .still{position:relative;aspect-ratio:16/9;background:var(--frame);border-radius:4px;overflow:hidden}
+  .still canvas,.still iframe{position:absolute;inset:0;width:100%;height:100%;border:0}
+  @media (max-width:820px){.reel{grid-template-columns:1fr}}
+
+  /* contact */
+  .contact{background:var(--ink);color:var(--screen);margin:clamp(72px,10vw,140px) var(--gutter) 0;border-radius:6px;padding:clamp(36px,6vw,80px)}
+  .contact h2{color:var(--screen)}
+  .contact .intro{color:#b7c3bb}
+  form{display:grid;grid-template-columns:1fr 1fr;gap:18px 22px;max-width:880px}
+  label{display:flex;flex-direction:column;gap:7px;font-size:.92rem;font-weight:500}
+  .full{grid-column:1/-1}
+  input,select,textarea{font:inherit;font-size:1rem;color:var(--screen);background:#2a3832;border:1px solid #46564e;border-radius:4px;padding:12px 14px}
+  textarea{min-height:130px;resize:vertical}
+  input:focus,select:focus,textarea:focus{outline:2px solid var(--amber);outline-offset:1px;border-color:transparent}
+  .formfoot{grid-column:1/-1;display:flex;gap:20px;align-items:center;flex-wrap:wrap}
+  .formfoot small{color:#b7c3bb}
+  .formfoot a{color:var(--screen)}
+  #status{min-height:1.4em;color:var(--amber);grid-column:1/-1;margin:0}
+  @media (max-width:640px){form{grid-template-columns:1fr}}
+
+  footer{padding:48px var(--gutter) 40px;display:flex;justify-content:space-between;gap:20px;flex-wrap:wrap;color:var(--ink-soft);font-size:.92rem}
+</style>
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+
+<header class="bar">
+  <a class="mark" href="#top" aria-label="ArcSage home">
+    <svg viewBox="0 0 40 40" aria-hidden="true"><rect width="40" height="40" rx="6" fill="#1E2A25"/><path d="M7 29a13 13 0 0 1 26 0" fill="none" stroke="#E0A13A" stroke-width="3.2" stroke-linecap="round"/><circle cx="20" cy="16" r="3.4" fill="#E4E7DF"/><path d="M5 31h30" stroke="#6F8F7A" stroke-width="2"/></svg>
+    <span>ArcSage</span>
+  </a>
+  <nav aria-label="Main">
+    <ul>
+      <li><a href="#films">Films we make</a></li>
+      <li><a href="#process">How it runs</a></li>
+      <li><a href="#studio">The studio</a></li>
+      <li><a href="#work">Work</a></li>
+      <li><a class="cta" href="#contact">Start a film</a></li>
+    </ul>
+  </nav>
+</header>
+
+<main id="main">
+  <div class="hero" id="top">
+    <div class="frame">
+      <div class="bar-top" aria-hidden="true">
+        <span class="rec"><i></i>ArcSage Studio, Ahmedabad</span>
+        <span>2.39 : 1</span>
+      </div>
+      <div class="viewport">
+        <canvas id="sky" role="img" aria-label="Animated scene: a sun rises along an arc over the silhouette of a city at dusk."></canvas>
+      </div>
+      <div class="bar-bot">
+        <h1>One director. Every frame.</h1>
+        <span class="tc" id="tc" aria-hidden="true">00:00:00:00</span>
+      </div>
+    </div>
+    <div class="lede">
+      <p>ArcSage is a director-led AI film studio. Book trailers and story adaptations for authors and publishers, and AI and AI-hybrid brand films for companies, written, directed and finished by the same filmmaker from first call to final export.</p>
+      <a class="btn" href="#contact">Start a film</a>
+    </div>
+  </div>
+
+  <section id="films" aria-labelledby="films-h">
+    <h2 id="films-h">Films we make</h2>
+    <p class="intro">Every project is built for where it will be watched: a launch page, a feed, a cinema screen or a pitch room.</p>
+    <table class="shotlist">
+      <caption>The five formats ArcSage takes on</caption>
+      <thead><tr><th scope="col">Format</th><th scope="col">What you get</th><th scope="col">Typical runtime</th></tr></thead>
+      <tbody>
+        <tr><td>Book trailers</td><td>A cinematic trailer for your book's launch, from treatment and storyboard to voice-over and music.</td><td class="len">60–90 s</td></tr>
+        <tr><td>Short-film adaptations</td><td>A story or novel adapted for the screen, from script to a festival-ready master.</td><td class="len">3–15 min</td></tr>
+        <tr><td>AI brand films</td><td>A story about why your company exists, made end to end in an AI pipeline and directed like a live shoot. Script, voice, score and grade included.</td><td class="len">30–90 s</td></tr>
+        <tr><td>AI-hybrid brand films</td><td>Real actors on a short shoot, with AI building the sets, worlds and effects around them.</td><td class="len">30–90 s</td></tr>
+        <tr><td>Social reels &amp; cutdowns</td><td>Reels and ad cutdowns built for each platform from one master, in vertical, square and widescreen.</td><td class="len">15–30 s</td></tr>
+      </tbody>
+    </table>
+  </section>
+
+  <section id="process" aria-labelledby="process-h">
+    <h2 id="process-h">How a commission runs</h2>
+    <p class="intro">Six stages, each signed off by you before the next begins. You review a real cut at every step, not a status report.</p>
+    <ol class="timeline">
+      <li><h3>Brief</h3><p>A call about your audience, your message and where the film will live.</p><div class="track"></div></li>
+      <li><h3>Treatment</h3><p>A written vision with references, tone and a shot outline.</p><div class="track"></div></li>
+      <li><h3>Previz</h3><p>An animatic with temp sound so you can see the film before it's made.</p><div class="track"></div></li>
+      <li><h3>Production</h3><p>AI generation, a short live-action shoot where the film needs one, and compositing, directed shot by shot.</p><div class="track"></div></li>
+      <li><h3>Grade &amp; sound</h3><p>Colour, mix, score and titles brought together in the finish.</p><div class="track"></div></li>
+      <li><h3>Delivery</h3><p>Masters and every cutdown, exported to each platform's spec.</p><div class="track"></div></li>
+    </ol>
+  </section>
+
+  <section id="studio" aria-labelledby="studio-h">
+    <div class="split">
+      <div>
+        <h2 id="studio-h">Why one director</h2>
+        <blockquote>The person on your first call is the person who grades your last frame.</blockquote>
+      </div>
+      <div class="copy">
+        <p>ArcSage is a one-person studio by choice, not as a stage. There are no account managers, hand-offs or juniors learning on your project. Every decision about story, light and pacing is made by one filmmaker who knows the whole film.</p>
+        <p>AI and 3D tools make a studio of one possible. They do the heavy rendering, so the time goes into what makes a film work: the idea, the framing and the cut.</p>
+        <ul class="facts">
+          <li><strong>One point of contact</strong><span>Talk directly to your director, always.</span></li>
+          <li><strong>Built in Ahmedabad</strong><span>For authors, publishers and brands in India and abroad.</span></li>
+          <li><strong>Clear usage rights</strong><span>Agreed on every quote and licensed to you on full payment.</span></li>
+          <li><strong>A few films at a time</strong><span>Limited commissions so each one gets full attention.</span></li>
+        </ul>
+      </div>
+    </div>
+  </section>
+
+  <section id="work" aria-labelledby="work-h">
+    <h2 id="work-h">Work</h2>
+    <p class="intro">Recent films and book reviews by ArcSage's director. Each one plays here from YouTube.</p>
+    <div class="reel">
+      <figure><div class="still"><iframe src="https://www.youtube-nocookie.com/embed/KNQMIrTVKXU" title="ArcSage work on YouTube, video 1" loading="lazy" allow="accelerometer; encrypted-media; gyroscope; picture-in-picture; fullscreen" allowfullscreen referrerpolicy="strict-origin-when-cross-origin"></iframe></div></figure>
+      <figure><div class="still"><iframe src="https://www.youtube-nocookie.com/embed/zBpyZhx4HbU" title="ArcSage work on YouTube, video 2" loading="lazy" allow="accelerometer; encrypted-media; gyroscope; picture-in-picture; fullscreen" allowfullscreen referrerpolicy="strict-origin-when-cross-origin"></iframe></div></figure>
+      <figure><div class="still"><iframe src="https://www.youtube-nocookie.com/embed/yH1Nn2SeUSo" title="ArcSage work on YouTube, video 3" loading="lazy" allow="accelerometer; encrypted-media; gyroscope; picture-in-picture; fullscreen" allowfullscreen referrerpolicy="strict-origin-when-cross-origin"></iframe></div></figure>
+      <figure><div class="still"><iframe src="https://www.youtube-nocookie.com/embed/videoseries?list=PLrn39C446zRfHLHvsd3JO1SmaDLb1wENv" title="ArcSage work on YouTube, playlist" loading="lazy" allow="accelerometer; encrypted-media; gyroscope; picture-in-picture; fullscreen" allowfullscreen referrerpolicy="strict-origin-when-cross-origin"></iframe></div></figure>
+    </div>
+  </section>
+
+  <section id="terms" aria-labelledby="terms-h">
+    <h2 id="terms-h">How we work</h2>
+    <p class="intro">The terms behind every ArcSage project. Each commission also gets its own written agreement.</p>
+    <ul class="facts terms">
+      <li><strong>Honest reviews</strong><span>Book reviews give our own opinion. Authors and publishers can correct facts, not opinions, and no review is ever paid for.</span></li>
+      <li><strong>Every connection disclosed</strong><span>Free copies, fees and any film-rights relationship are labelled clearly on the review or post.</span></li>
+      <li><strong>Scope in writing</strong><span>Each project starts with an agreed brief: concept, deliverables, fee, timeline and how the work is accepted. Bigger changes need a signed change order.</span></li>
+      <li><strong>Payment</strong><span>An advance before work starts and the balance on acceptance, as set in each quote. Fees are in rupees, plus GST.</span></li>
+      <li><strong>Revisions and acceptance</strong><span>Two rounds of minor revisions are included. You have five working days to flag anything that doesn't match the agreed brief.</span></li>
+      <li><strong>Rights in the work</strong><span>ArcSage keeps copyright in what it makes. On full payment you get a licence to use the final film as agreed. Paid ads, raw footage and project files are separate.</span></li>
+      <li><strong>Careful use of AI</strong><span>We use commercially licensed tools, never upload a full manuscript without permission, and never create anyone's voice or face without their written consent.</span></li>
+      <li><strong>Film rights for authors</strong><span>ArcSage can take an exclusive option on a book's screen rights for a set period. The author keeps the book's copyright, their screen credit and their legal royalties. Terms are agreed for each book.</span></li>
+      <li><strong>No promised results</strong><span>We don't promise views, sales, ratings or distribution. Unpublished manuscripts, scripts and budgets stay confidential. Indian law applies, with Ahmedabad as the seat.</span></li>
+    </ul>
+  </section>
+
+  <div class="contact" id="contact">
+    <h2>Start a film</h2>
+    <p class="intro">Tell us what you're making. You'll get a reply from the director within two working days.</p>
+    <form id="enquiry" novalidate>
+      <label>Your name<input name="name" autocomplete="name" required></label>
+      <label>Email<input name="email" type="email" autocomplete="email" required></label>
+      <label>Company or project<input name="company" autocomplete="organization"></label>
+      <label>Type of film
+        <select name="type">
+          <option>Book trailer</option><option>Story adaptation</option><option>AI brand film</option><option>AI-hybrid film</option><option>Social reels</option><option>Not sure yet</option>
+        </select>
+      </label>
+      <label class="full">What should the film do?<textarea name="message" required placeholder="Audience, where it will be shown, any dates that matter"></textarea></label>
+      <p id="status" role="status" aria-live="polite"></p>
+      <div class="formfoot">
+        <button class="btn" type="submit">Send enquiry</button>
+        <small>Prefer email? Write to <a href="mailto:arcsage2026@gmail.com">arcsage2026@gmail.com</a></small>
+      </div>
+    </form>
+  </div>
+</main>
+
+<footer>
+  <span>ArcSage, a director-led film studio in Ahmedabad, India</span>
+  <span><a href="#terms">How we work</a> · © <span id="yr">2026</span> ArcSage</span>
+</footer>
+
+<script>
+(() => {
+  const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  document.getElementById('yr').textContent = new Date().getFullYear();
+
+  // deterministic noise
+  const rng = s => () => (s = (s * 16807) % 2147483647) / 2147483647;
+
+  function skyline(ctx, w, h, base, seed, color, minH, maxH){
+    const r = rng(seed);
+    ctx.fillStyle = color; ctx.beginPath(); ctx.moveTo(0, h);
+    let x = 0;
+    while (x < w){
+      const bw = w * (0.02 + r() * 0.05);
+      const bh = h * (minH + r() * (maxH - minH));
+      const y = base - bh;
+      ctx.lineTo(x, y);
+      if (r() < 0.18){ // dome or minaret, a nod to the old city
+        const cx = x + bw/2;
+        if (r() < 0.5){ ctx.arc(cx, y, bw/2, Math.PI, 0); }
+        else { ctx.lineTo(cx - bw*0.08, y); ctx.lineTo(cx - bw*0.08, y - bh*0.6); ctx.lineTo(cx, y - bh*0.75); ctx.lineTo(cx + bw*0.08, y - bh*0.6); ctx.lineTo(cx + bw*0.08, y); }
+      }
+      ctx.lineTo(x + bw, y);
+      x += bw;
+    }
+    ctx.lineTo(w, h); ctx.closePath(); ctx.fill();
+  }
+
+  function scene(ctx, w, h, t, seed){
+    // t: 0..1 sun progress along arc
+    const horizon = h * 0.72;
+    const sunA = Math.PI * (1 - t);              // arc from left to right
+    const R = Math.min(w * 0.42, h * 0.95);
+    const sx = w/2 + Math.cos(sunA) * R;
+    const sy = horizon - Math.sin(sunA) * R * 0.62;
+    const lift = Math.sin(Math.PI * t);          // 0 at edges, 1 at noon
+
+    const g = ctx.createLinearGradient(0, 0, 0, horizon);
+    g.addColorStop(0, `rgb(${19+lift*30},${32+lift*40},${26+lift*34})`);
+    g.addColorStop(1, `rgb(${90+lift*60},${84+lift*50},${58+lift*30})`);
+    ctx.fillStyle = g; ctx.fillRect(0, 0, w, h);
+
+    // the arc path itself, faint
+    ctx.strokeStyle = 'rgba(228,231,223,.16)'; ctx.lineWidth = Math.max(1, w/900);
+    ctx.setLineDash([w/180, w/120]);
+    ctx.beginPath(); ctx.ellipse(w/2, horizon, R, R*0.62, 0, Math.PI, 0); ctx.stroke();
+    ctx.setLineDash([]);
+
+    // sun glow + disc
+    const glow = ctx.createRadialGradient(sx, sy, 0, sx, sy, R*0.7);
+    glow.addColorStop(0, 'rgba(224,161,58,.55)'); glow.addColorStop(1, 'rgba(224,161,58,0)');
+    ctx.fillStyle = glow; ctx.fillRect(0, 0, w, h);
+    ctx.fillStyle = '#F2C46E'; ctx.beginPath(); ctx.arc(sx, sy, Math.max(6, R*0.06), 0, Math.PI*2); ctx.fill();
+
+    skyline(ctx, w, h, horizon + h*0.02, seed, '#3E5247', 0.06, 0.2);
+    skyline(ctx, w, h, horizon + h*0.1, seed + 5, '#22322B', 0.04, 0.16);
+    skyline(ctx, w, h, horizon + h*0.2, seed + 9, '#13201A', 0.02, 0.1);
+  }
+
+  function fit(c){
+    const dpr = Math.min(devicePixelRatio || 1, 2);
+    const r = c.getBoundingClientRect();
+    c.width = Math.round(r.width * dpr); c.height = Math.round(r.height * dpr);
+    return c.getContext('2d');
+  }
+
+  // grain overlay, generated once
+  const grain = document.createElement('canvas'); grain.width = grain.height = 160;
+  (() => { const g = grain.getContext('2d'), d = g.createImageData(160,160), r = rng(42);
+    for (let i=0;i<d.data.length;i+=4){ const v = r()*255; d.data[i]=d.data[i+1]=d.data[i+2]=v; d.data[i+3]=18; }
+    g.putImageData(d,0,0); })();
+
+  // hero
+  const sky = document.getElementById('sky'), tc = document.getElementById('tc');
+  let ctx = fit(sky);
+  const LOOP = 24000, FPS = 24;
+  let start = performance.now();
+  function frame(now){
+    const el = (now - start) % LOOP, t = 0.08 + 0.84 * (el / LOOP);
+    scene(ctx, sky.width, sky.height, t, 1);
+    ctx.globalCompositeOperation = 'overlay';
+    ctx.fillStyle = ctx.createPattern(grain, 'repeat');
+    ctx.save(); ctx.translate((Math.random()*160)|0, (Math.random()*160)|0); ctx.fillRect(-160,-160,sky.width+160,sky.height+160); ctx.restore();
+    ctx.globalCompositeOperation = 'source-over';
+    const s = Math.floor((now - start) / 1000), f = Math.floor(((now - start) % 1000) / (1000/FPS));
+    const p = n => String(n).padStart(2,'0');
+    tc.textContent = `${p(Math.floor(s/3600))}:${p(Math.floor(s/60)%60)}:${p(s%60)}:${p(f)}`;
+    if (!reduce) raf = requestAnimationFrame(frame);
+  }
+  let raf;
+  if (reduce){ scene(ctx, sky.width, sky.height, 0.3, 1); tc.textContent = '00:00:00:00'; }
+  else raf = requestAnimationFrame(frame);
+  document.addEventListener('visibilitychange', () => {
+    if (reduce) return;
+    if (document.hidden) cancelAnimationFrame(raf); else raf = requestAnimationFrame(frame);
+  });
+
+  // work stills: same world, different hours
+  const stills = [...document.querySelectorAll('.still canvas')];
+  function drawStills(){ stills.forEach(c => { const s = +c.dataset.seed; scene(fit(c), c.width, c.height, 0.1 + (s % 9) / 10, s); }); }
+  drawStills();
+  let rt; addEventListener('resize', () => { clearTimeout(rt); rt = setTimeout(() => { ctx = fit(sky); if (reduce) scene(ctx, sky.width, sky.height, 0.3, 1); drawStills(); }, 150); });
+
+  // enquiry form: composes an email until a form backend is connected
+  const form = document.getElementById('enquiry'), status = document.getElementById('status');
+  form.addEventListener('submit', e => {
+    e.preventDefault();
+    const d = Object.fromEntries(new FormData(form));
+    if (!d.name.trim() || !d.message.trim() || !/^\S+@\S+\.\S+$/.test(d.email)){
+      status.textContent = 'Add your name, a valid email and a line about the film, then send again.';
+      form.querySelector(!d.name.trim() ? '[name=name]' : !/^\S+@\S+\.\S+$/.test(d.email) ? '[name=email]' : '[name=message]').focus();
+      return;
+    }
+    const body = `${d.message}\n\nName: ${d.name}\nEmail: ${d.email}\nCompany: ${d.company || '-'}\nType: ${d.type}`;
+    location.href = `mailto:arcsage2026@gmail.com?subject=${encodeURIComponent('Film enquiry: ' + d.type)}&body=${encodeURIComponent(body)}`;
+    status.textContent = 'Your email app has opened with the enquiry ready to send.';
+  });
+})();
+</script>
+</body>
+</html>
