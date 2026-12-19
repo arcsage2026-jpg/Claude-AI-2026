@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { after, before, describe, test } from 'node:test';
@@ -142,6 +142,80 @@ describe('raw ExtendScript gating', () => {
     const s = await connect({ allowRawScript: true, panelAllowsRaw: true });
     assert.deepEqual(await s.call('run_script', { code: 'return { n: app.project.numItems, s: Json.stringify([1]) };' }), { n: 0, s: '[1]' });
     await s.close();
+  });
+});
+
+describe('music sync tools', () => {
+  let s, song, image;
+  before(async () => {
+    s = await connect();
+    const dir = path.dirname(s.auditLog);
+    song = path.join(dir, 'Suno Track.wav');
+    image = path.join(dir, 'logo.png');
+    writeFileSync(song, '');
+    writeFileSync(image, '');
+  });
+  after(async () => { await s.close(); });
+
+  test('add_music creates a brand comp sized to the song and sets volume', async () => {
+    const r = await s.call('add_music', { path: song, newComp: 'Lyric Video', volume: -6, startTime: 1.5 });
+    assert.equal(r.comp.name, 'Lyric Video');
+    assert.deepEqual([r.comp.width, r.comp.height, r.comp.frameRate], [1080, 1920, 25]);
+    assert.equal(r.songDuration, 95.5);
+    assert.equal(r.endsAt, 97);
+    const comp = s.ae.app.project.activeItem;
+    assert.deepEqual([comp.duration, comp.workAreaStart, comp.workAreaDuration], [97, 0, 97]);
+    const layer = comp.layer(1);
+    assert.equal(layer.startTime, 1.5);
+    assert.deepEqual([...layer.property('ADBE Audio Group').property('ADBE Audio Levels').value], [-6, -6]);
+  });
+
+  test('add_music refuses files without audio and missing files', async () => {
+    assert.match((await s.call('add_music', { path: image })).error, /has no audio track/);
+    assert.match((await s.call('add_music', { path: song + '.missing' })).error, /File not found/);
+    assert.ok(!s.ae.app.project.items.some((i) => i.name === 'logo.png'), 'silent import is removed again');
+  });
+
+  test('audio_to_keyframes finds beats, marks them and links a property', async () => {
+    await s.call('add_text_layer', { text: 'LOGO' });
+    const r = await s.call('audio_to_keyframes', {
+      layer: 'Suno Track.wav', markBeats: true,
+      link: { layer: 'LOGO', property: 'Scale', from: 100, to: 130 },
+    });
+    assert.equal(r.layer, 'Suno Track.wav Amplitude');
+    assert.equal(r.index, 1);
+    assert.equal(r.effect, 'Both Channels');
+    assert.equal(r.peak, 50);
+    assert.deepEqual(r.beats, [0, 0.5, 1, 1.5, 2]);
+    assert.equal(r.beatsTruncated, false);
+    assert.equal(r.linked.property, 'Scale');
+    const comp = s.ae.app.project.activeItem;
+    assert.equal(comp.layer(1).property('ADBE Marker').numKeys, 5);
+    const expr = comp.layer('LOGO').property('ADBE Transform Group').property('ADBE Scale').expression;
+    assert.match(expr, /thisComp\.layer\("Suno Track\.wav Amplitude"\)\.effect\("Both Channels"\)\(1\)/);
+    assert.match(expr, /linear\(a, 0, 50, 100, 130\)/);
+  });
+
+  test('audio_to_keyframes respects beat gap and limit, and rejects silent layers', async () => {
+    const r = await s.call('audio_to_keyframes', { layer: 'Suno Track.wav', name: 'Amp 2', minBeatGap: 0.6, maxBeats: 2 });
+    assert.deepEqual(r.beats, [0, 1]);
+    assert.equal(r.beatCount, 3);
+    assert.equal(r.beatsTruncated, true);
+    assert.match((await s.call('audio_to_keyframes', { layer: 'LOGO' })).error, /has no audio/);
+  });
+
+  test('add_markers adds comp and layer markers, and can replace them', async () => {
+    let r = await s.call('add_markers', { markers: [{ time: 30, comment: 'Chorus', duration: 15, label: 2 }, { time: 8, comment: 'Verse' }] });
+    assert.equal(r.target, 'Lyric Video');
+    assert.deepEqual(r.markers, [
+      { time: 8, comment: 'Verse', duration: 0, label: 0 },
+      { time: 30, comment: 'Chorus', duration: 15, label: 2 },
+    ]);
+    r = await s.call('add_markers', { replace: true, markers: [{ time: 60, comment: 'Drop' }] });
+    assert.deepEqual(r.markers.map((m) => m.comment), ['Drop']);
+    r = await s.call('add_markers', { layer: 'LOGO', markers: [{ time: 2, comment: 'in' }] });
+    assert.equal(r.target, 'LOGO');
+    assert.equal(r.markers.length, 1);
   });
 });
 

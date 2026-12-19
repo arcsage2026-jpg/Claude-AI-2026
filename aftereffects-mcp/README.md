@@ -17,7 +17,11 @@ After Effects has no network API, so a small ScriptUI panel runs inside AE. It w
    cd aftereffects-mcp
    npm install
    ```
-2. **Install the panel.** Copy `ae-panel/AE-MCP-Bridge.jsx` into AE's ScriptUI Panels folder:
+2. **Install the panel** into After Effects:
+   ```bash
+   npm run install-panel
+   ```
+   This finds After Effects 2026 (or your newest version) and copies `ae-panel/AE-MCP-Bridge.jsx` into its ScriptUI Panels folder. On macOS you may need `sudo`. On Windows, run the terminal as Administrator. If After Effects is installed somewhere unusual, add `-- --ae-dir "<install folder>"`. To install by hand, copy the file into:
    - Windows: `C:\Program Files\Adobe\Adobe After Effects 2026\Support Files\Scripts\ScriptUI Panels\`
    - macOS: `/Applications/Adobe After Effects 2026/Scripts/ScriptUI Panels/`
 3. **Allow file access.** In AE, enable **Settings → Scripting & Expressions → Allow Scripts to Write Files and Access Network**, then restart AE.
@@ -40,7 +44,11 @@ After Effects has no network API, so a small ScriptUI panel runs inside AE. It w
    ```bash
    claude mcp add after-effects -- node /absolute/path/to/aftereffects-mcp/src/index.js
    ```
-6. Ask Claude to **"ping After Effects"** to check the connection.
+6. **Check the connection:**
+   ```bash
+   npm run doctor
+   ```
+   It checks Node, the brand kit and the bridge folder, then pings After Effects, and says what to fix if any of them fail. Once it passes, ask Claude to **"ping After Effects"**.
 
 ## Tools
 
@@ -50,12 +58,24 @@ After Effects has no network API, so a small ScriptUI panel runs inside AE. It w
 | Compositions | `create_composition`, `set_comp_settings`, `precompose`, `add_comp_to_comp` |
 | Layers | `add_text_layer`, `add_solid_layer` (also adjustment layers), `add_shape_layer`, `add_null_layer`, `set_layer_properties`, `duplicate_layer`, `delete_layer` |
 | Animation | `set_keyframes` (ease / strong ease / linear / hold), `set_property`, `apply_expression`, `apply_effect` |
+| Music sync | `add_music`, `audio_to_keyframes` (beat times, beat markers, drive any property from loudness), `add_markers` |
 | Project & render | `import_file`, `save_project`, `open_project`, `add_to_render_queue`, `render` |
 | Advanced (off by default) | `run_script`: arbitrary ExtendScript |
 
 Comps can be named by name or id, or left out to use the active comp. Layers can be named by name or 1-based index. Property paths can be short (`"Position"`) or full (`"Effects/Gaussian Blur/Blurriness"`), using display names or match names. Use `inspect_layer` to find effect parameter names.
 
 Every command runs as one AE undo step (`Edit → Undo MCP: <command>`).
+
+## Music sync (Suno and other songs)
+
+Suno has no public API, so make the song in Suno, download it (WAV is best, MP3 is fine) and give Claude the file's path. Then ask things like:
+
+- *"Make a 1080×1920 comp for ~/Music/launch-song.wav"*: `add_music` with `newComp` creates a brand-default comp that ends with the song.
+- *"Put markers at 0:08 Verse, 0:30 Chorus (15 s) and 1:00 Drop"*: `add_markers`.
+- *"Make the logo pulse with the beat"*: `audio_to_keyframes` runs AE's **Convert Audio to Keyframes** and links the logo's Scale to the loudness with an expression (`from` when silent, `to` at the loudest moment).
+- *"Cut the text on the beats"*: `audio_to_keyframes` returns the beat times (loud peaks), so Claude can place keyframes or layer in-points on them. `markBeats` also drops a marker on every beat.
+
+Tune beat detection with `peakThreshold` (fraction of the loudest moment, default 0.6) and `minBeatGap` (seconds, default 0.25). `audio_to_keyframes` finds AE's command by its English menu name, so it needs After Effects running in English.
 
 ## Company brand kit
 

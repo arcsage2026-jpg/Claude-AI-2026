@@ -497,6 +497,108 @@
         return result;
     };
 
+    // --- Music sync ---------------------------------------------------------
+
+    function round3(n) { return Math.round(n * 1000) / 1000; }
+
+    commands.add_music = function (a) {
+        var f = new File(a.path);
+        if (!f.exists) fail("File not found: " + a.path);
+        var item = app.project.importFile(new ImportOptions(f));
+        if (!item.hasAudio) { item.remove(); fail("'" + f.name + "' has no audio track"); }
+        var start = a.startTime || 0, end = start + item.duration, comp;
+        if (a.newComp) {
+            comp = app.project.items.addComp(a.newComp.name, a.newComp.width, a.newComp.height, a.newComp.pixelAspect, end, a.newComp.frameRate);
+            comp.openInViewer();
+        } else {
+            comp = findComp(a.comp);
+        }
+        var layer = comp.layers.add(item);
+        if (a.name) layer.name = a.name;
+        layer.startTime = start;
+        if (a.fitComp !== false) {
+            comp.duration = end;
+            comp.workAreaStart = 0;
+            comp.workAreaDuration = end;
+        }
+        if (a.volume !== undefined && a.volume !== 0) {
+            layer.property("ADBE Audio Group").property("ADBE Audio Levels").setValue([a.volume, a.volume]);
+        }
+        return { comp: describeComp(comp), layer: describeLayer(layer), songDuration: round3(item.duration), endsAt: round3(end) };
+    };
+
+    function amplitudeSlider(nullLayer) {
+        var parade = nullLayer.property("ADBE Effect Parade"), fx = parade.property("Both Channels");
+        if (!fx) fx = parade.property(parade.numProperties);
+        return { effect: fx.name, slider: fx.property(1) };
+    }
+
+    commands.audio_to_keyframes = function (a) {
+        var comp = findComp(a.comp), audio = findLayer(comp, a.layer);
+        if (!audio.hasAudio) fail("Layer '" + audio.name + "' has no audio");
+        var cmd = app.findMenuCommandId("Convert Audio to Keyframes");
+        if (!cmd) fail("Could not find AE's 'Convert Audio to Keyframes' command (it is looked up by its English menu name)");
+        for (var i = 1; i <= comp.numLayers; i++) comp.layer(i).selected = false;
+        audio.selected = true;
+        comp.openInViewer();
+        var before = comp.numLayers;
+        app.executeCommand(cmd);
+        if (comp.numLayers !== before + 1) fail("Convert Audio to Keyframes did not create a layer. Make sure the comp is open and the audio layer is enabled.");
+        var nul = comp.layer(1);
+        nul.name = a.name || (audio.name + " Amplitude");
+        var amp = amplitudeSlider(nul), slider = amp.slider, n = slider.numKeys;
+        var peak = 0, k;
+        for (k = 1; k <= n; k++) if (slider.keyValue(k) > peak) peak = slider.keyValue(k);
+
+        var threshold = (a.peakThreshold === undefined ? 0.6 : a.peakThreshold) * peak;
+        var gap = a.minBeatGap === undefined ? 0.25 : a.minBeatGap;
+        var maxBeats = a.maxBeats || 200, beats = [], total = 0, last = -1e9;
+        for (k = 1; k <= n; k++) {
+            var v = slider.keyValue(k), prev = k > 1 ? slider.keyValue(k - 1) : -1, next = k < n ? slider.keyValue(k + 1) : -1;
+            if (v < threshold || v < prev || v <= next || peak === 0) continue;
+            var t = slider.keyTime(k);
+            if (t - last < gap) continue;
+            last = t;
+            total++;
+            if (beats.length < maxBeats) beats.push(round3(t));
+            if (a.markBeats) nul.property("ADBE Marker").setValueAtTime(t, new MarkerValue("beat"));
+        }
+
+        var result = {
+            layer: nul.name, index: nul.index, effect: amp.effect, numKeys: n,
+            peak: round3(peak), beatCount: total, beats: beats, beatsTruncated: total > beats.length
+        };
+        if (a.link) {
+            var target = findLayer(comp, a.link.layer), prop = findProperty(target, a.link.property);
+            if (!prop.canSetExpression) fail("'" + a.link.property + "' does not accept expressions");
+            var expr = "var a = thisComp.layer(" + Json.stringify(nul.name) + ").effect(" + Json.stringify(amp.effect) + ")(1);\n" +
+                "var s = linear(a, 0, " + (peak || 1) + ", " + a.link.from + ", " + a.link.to + ");\n" +
+                "if (value instanceof Array) { var r = []; for (var i = 0; i < value.length; i++) r.push(s); r; } else { s; }";
+            prop.expression = expr;
+            result.linked = { layer: target.name, property: a.link.property, expressionError: prop.expressionError || null };
+        }
+        return result;
+    };
+
+    commands.add_markers = function (a) {
+        var comp = findComp(a.comp), prop, owner;
+        if (a.layer !== undefined) { owner = findLayer(comp, a.layer); prop = owner.property("ADBE Marker"); }
+        else { owner = comp; prop = comp.markerProperty; }
+        if (a.replace) while (prop.numKeys > 0) prop.removeKey(prop.numKeys);
+        for (var i = 0; i < a.markers.length; i++) {
+            var m = a.markers[i], mv = new MarkerValue(m.comment || "");
+            if (m.duration) mv.duration = m.duration;
+            if (m.label !== undefined) mv.label = m.label;
+            prop.setValueAtTime(m.time, mv);
+        }
+        var out = [];
+        for (var k = 1; k <= prop.numKeys; k++) {
+            var v = prop.keyValue(k);
+            out.push({ time: round3(prop.keyTime(k)), comment: v.comment, duration: v.duration, label: v.label });
+        }
+        return { target: a.layer !== undefined ? owner.name : comp.name, markers: out };
+    };
+
     commands.add_comp_to_comp = function (a) {
         var target = findComp(a.comp), source = findComp(a.source);
         if (source === target) fail("Cannot nest a composition inside itself");

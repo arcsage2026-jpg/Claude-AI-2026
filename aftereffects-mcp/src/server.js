@@ -208,6 +208,52 @@ export function createServer({
     addToComp: z.union([z.string(), z.number().int()]).optional(),
   });
 
+  // --- Music sync (e.g. tracks downloaded from Suno as WAV/MP3) ---
+
+  tool('add_music', 'Import a song or audio file and add it to a comp. By default the comp (and its work area) is resized to end when the song ends. Pass newComp to create a brand-default comp sized to the song instead.', {
+    path: z.string().describe('Absolute path to a WAV/MP3/AIFF/M4A on the machine running After Effects'),
+    comp,
+    newComp: z.string().optional().describe('Create a new comp with this name (brand defaults) instead of using an existing one'),
+    name: z.string().optional().describe('Layer name (defaults to the file name)'),
+    startTime: z.number().min(0).optional().describe('Seconds into the comp where the song starts (default 0)'),
+    fitComp: z.boolean().optional().describe('Set comp duration and work area to end with the song (default true)'),
+    volume: z.number().max(24).optional().describe('Audio level in dB (0 = unchanged, -6 = half as loud)'),
+  }, {
+    map: (a) => {
+      if (!a.newComp) return a;
+      const d = { width: 1920, height: 1080, frameRate: 30, pixelAspect: 1, ...brand.defaults };
+      return { ...a, newComp: { name: a.newComp, width: d.width, height: d.height, frameRate: d.frameRate, pixelAspect: d.pixelAspect } };
+    },
+  });
+
+  tool('audio_to_keyframes', 'Run AE\'s "Convert Audio to Keyframes" on an audio layer. Creates a null whose "Both Channels" slider follows the loudness, and returns its peak value and the beat times (loud peaks). Optionally drive another layer\'s property from it, e.g. make a logo\'s Scale pulse with the beat.', {
+    comp,
+    layer: layer.describe('The audio layer'),
+    name: z.string().optional().describe('Name for the amplitude null (default "<audio layer> Amplitude")'),
+    peakThreshold: z.number().min(0).max(1).optional().describe('A beat must reach this fraction of the loudest moment (default 0.6)'),
+    minBeatGap: z.number().min(0).optional().describe('Seconds between reported beats at least (default 0.25)'),
+    maxBeats: z.number().int().positive().max(2000).optional().describe('Most beat times to return (default 200)'),
+    markBeats: z.boolean().optional().describe('Also put a "beat" marker on the amplitude null at every beat'),
+    link: z.object({
+      layer: layer.describe('Layer to animate'),
+      property: z.string().describe('Property to drive, e.g. "Scale", "Opacity", "Rotation" or "Effects/Glow/Glow Intensity"'),
+      from: z.number().describe('Value when silent'),
+      to: z.number().describe('Value at the loudest moment'),
+    }).optional().describe('Drive a property with an expression; every dimension of the property gets the same value'),
+  }, { timeoutMs: 120000 });
+
+  tool('add_markers', 'Add markers at given times, for song sections (intro, verse, chorus, drop) or cue points. Comp markers by default, or layer markers if layer is given. Returns every marker now present.', {
+    comp,
+    layer: layer.optional().describe('Put the markers on this layer instead of the comp'),
+    markers: z.array(z.object({
+      time: z.number().min(0).describe('Seconds'),
+      comment: z.string().optional().describe('Text shown on the marker, e.g. "Chorus"'),
+      duration: z.number().min(0).optional().describe('Seconds the marker spans (e.g. the length of the chorus)'),
+      label: z.number().int().min(0).max(16).optional().describe('AE label colour index'),
+    })).min(1),
+    replace: z.boolean().optional().describe('Remove existing markers first'),
+  });
+
   tool('add_to_render_queue', 'Queue a composition for render. Returns the available template names.', {
     comp,
     outputPath: z.string().optional().describe('Absolute output file path'),
