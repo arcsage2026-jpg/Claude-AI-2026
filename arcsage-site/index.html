@@ -266,7 +266,7 @@
       <p id="status" role="status" aria-live="polite"></p>
       <div class="formfoot">
         <button class="btn" type="submit">Send enquiry</button>
-        <small>Prefer email? Write to <a href="mailto:arcsage2026@gmail.com">arcsage2026@gmail.com</a></small>
+        <small>Prefer email? Write to <a href="mailto:hello@arcsage.co.in">hello@arcsage.co.in</a></small>
       </div>
     </form>
   </div>
@@ -391,7 +391,7 @@
       return;
     }
     const body = `${d.message}\n\nName: ${d.name}\nEmail: ${d.email}\nCompany: ${d.company || '-'}\nType: ${d.type}`;
-    location.href = `mailto:arcsage2026@gmail.com?subject=${encodeURIComponent('Film enquiry: ' + d.type)}&body=${encodeURIComponent(body)}`;
+    location.href = `mailto:hello@arcsage.co.in?subject=${encodeURIComponent('Film enquiry: ' + d.type)}&body=${encodeURIComponent(body)}`;
     status.textContent = 'Your email app has opened with the enquiry ready to send.';
   });
 })();
