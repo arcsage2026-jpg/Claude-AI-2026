@@ -17,5 +17,10 @@
     "frameRate": 30,
     "duration": 10,
     "pixelAspect": 1
+  },
+  "motion": {
+    "duration": 0.5,
+    "easing": "ease_strong",
+    "stagger": 0.1
   }
 }

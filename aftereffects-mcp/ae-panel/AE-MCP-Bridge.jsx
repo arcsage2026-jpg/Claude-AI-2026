@@ -12,7 +12,7 @@
  */
 
 (function (thisObj) {
-    var VERSION = "1.0.0";
+    var VERSION = "1.1.0";
     var SETTINGS_SECTION = "AE-MCP-Bridge";
     var POLL_MS = 250;
 
@@ -258,6 +258,23 @@
         return 1;
     }
 
+    function setKeyEase(prop, idx, easing) {
+        if (easing === "hold") {
+            prop.setInterpolationTypeAtKey(idx, KeyframeInterpolationType.HOLD, KeyframeInterpolationType.HOLD);
+        } else if (easing === "linear") {
+            prop.setInterpolationTypeAtKey(idx, KeyframeInterpolationType.LINEAR, KeyframeInterpolationType.LINEAR);
+        } else {
+            var influence = easing === "ease_strong" ? 75 : 33.33, ease = [], dims = easeDimensions(prop);
+            for (var d = 0; d < dims; d++) ease.push(new KeyframeEase(0, influence));
+            prop.setInterpolationTypeAtKey(idx, KeyframeInterpolationType.BEZIER, KeyframeInterpolationType.BEZIER);
+            prop.setTemporalEaseAtKey(idx, ease, ease);
+        }
+    }
+
+    function textDocProp(layer) {
+        return layer.property("ADBE Text Properties").property("ADBE Text Document");
+    }
+
     function applyTransform(layer, a) {
         var tg = layer.property("ADBE Transform Group"), map = {
             position: "ADBE Position", scale: "ADBE Scale", rotation: "ADBE Rotate Z",
@@ -409,21 +426,12 @@
         var comp = findComp(a.comp), layer = findLayer(comp, a.layer), prop = findProperty(layer, a.property);
         if (!prop.canVaryOverTime) fail("'" + a.property + "' cannot be animated");
         if (a.replace) while (prop.numKeys > 0) prop.removeKey(prop.numKeys);
-        var dims = easeDimensions(prop), added = [];
+        var added = [];
         for (var i = 0; i < a.keyframes.length; i++) {
             var k = a.keyframes[i], idx = prop.addKey(k.time);
             prop.setValueAtKey(idx, k.value);
             var easing = k.easing || a.easing || "ease";
-            if (easing === "hold") {
-                prop.setInterpolationTypeAtKey(idx, KeyframeInterpolationType.HOLD, KeyframeInterpolationType.HOLD);
-            } else if (easing === "linear") {
-                prop.setInterpolationTypeAtKey(idx, KeyframeInterpolationType.LINEAR, KeyframeInterpolationType.LINEAR);
-            } else {
-                var influence = easing === "ease_strong" ? 75 : 33.33, ease = [];
-                for (var d = 0; d < dims; d++) ease.push(new KeyframeEase(0, influence));
-                prop.setInterpolationTypeAtKey(idx, KeyframeInterpolationType.BEZIER, KeyframeInterpolationType.BEZIER);
-                prop.setTemporalEaseAtKey(idx, ease, ease);
-            }
+            setKeyEase(prop, idx, easing);
             added.push({ time: k.time, value: k.value, easing: easing });
         }
         return { layer: layer.name, property: a.property, numKeys: prop.numKeys, keyframes: added };
@@ -599,6 +607,226 @@
         return { target: a.layer !== undefined ? owner.name : comp.name, markers: out };
     };
 
+    // ---- motion presets
+
+    function cloneValue(v) {
+        if (!(v instanceof Array)) return v;
+        var o = [];
+        for (var i = 0; i < v.length; i++) o.push(v[i]);
+        return o;
+    }
+
+    function scaleBy(v, f) {
+        var o = [];
+        for (var i = 0; i < v.length; i++) o.push(v[i] * f);
+        return o;
+    }
+
+    function restValue(prop, t) {
+        return cloneValue(prop.numKeys > 0 ? prop.valueAtTime(t, false) : prop.value);
+    }
+
+    // keys: [[time, value], ...]. Uses setValueAtTime so a key already at that time is reused.
+    function putKeys(prop, keys, easing) {
+        for (var i = 0; i < keys.length; i++) {
+            prop.setValueAtTime(keys[i][0], keys[i][1]);
+            setKeyEase(prop, prop.nearestKeyIndex(keys[i][0]), easing);
+        }
+    }
+
+    function blurProp(layer) {
+        var parade = layer.property("ADBE Effect Parade"), fx = parade.property("MCP Blur");
+        if (!fx) {
+            fx = parade.addProperty("ADBE Gaussian Blur 2");
+            fx.name = "MCP Blur";
+        }
+        return fx.property(1);
+    }
+
+    var OUT_PRESETS = { fade_out: 1, slide_out: 1, pop_out: 1, scale_out: 1, blur_out: 1 };
+
+    // Returns [{ prop, keys }] for one move of `preset` starting at t, from the layer's rest look.
+    function presetMoves(layer, rest, preset, t, d, a) {
+        var comp = layer.containingComp, op = rest.opacity === 0 ? 100 : rest.opacity, m = [];
+        function k(frac, v) { return [t + d * frac, v]; }
+        var pos = rest.position, dist = a.distance, dir = a.direction, off = [0, 0];
+        if (preset === "slide_in" || preset === "slide_out") {
+            dir = dir || (preset === "slide_in" ? "left" : "right");
+            if (!dist) dist = (dir === "left" || dir === "right" ? comp.width : comp.height) * 0.15;
+            var sign = preset === "slide_in" ? (dir === "left" || dir === "up" ? -1 : 1) : (dir === "right" || dir === "down" ? 1 : -1);
+            if (dir === "left" || dir === "right") off[0] = sign * dist; else off[1] = sign * dist;
+            var moved = cloneValue(pos);
+            moved[0] += off[0];
+            moved[1] += off[1];
+        }
+        var sc = rest.scale;
+        switch (preset) {
+            case "fade_in": m.push({ p: "opacity", keys: [k(0, 0), k(1, op)] }); break;
+            case "fade_out": m.push({ p: "opacity", keys: [k(0, op), k(1, 0)] }); break;
+            case "slide_in":
+                m.push({ p: "position", keys: [k(0, moved), k(1, pos)] });
+                m.push({ p: "opacity", keys: [k(0, 0), k(0.5, op)] });
+                break;
+            case "slide_out":
+                m.push({ p: "position", keys: [k(0, pos), k(1, moved)] });
+                m.push({ p: "opacity", keys: [k(0.5, op), k(1, 0)] });
+                break;
+            case "pop_in":
+                m.push({ p: "scale", keys: [k(0, scaleBy(sc, 0)), k(0.6, scaleBy(sc, 1.1)), k(1, sc)] });
+                m.push({ p: "opacity", keys: [k(0, 0), k(0.3, op)] });
+                break;
+            case "pop_out":
+                m.push({ p: "scale", keys: [k(0, sc), k(0.35, scaleBy(sc, 1.1)), k(1, scaleBy(sc, 0))] });
+                m.push({ p: "opacity", keys: [k(0.7, op), k(1, 0)] });
+                break;
+            case "scale_in":
+                m.push({ p: "scale", keys: [k(0, scaleBy(sc, 0.8)), k(1, sc)] });
+                m.push({ p: "opacity", keys: [k(0, 0), k(1, op)] });
+                break;
+            case "scale_out":
+                m.push({ p: "scale", keys: [k(0, sc), k(1, scaleBy(sc, 0.8))] });
+                m.push({ p: "opacity", keys: [k(0, op), k(1, 0)] });
+                break;
+            case "blur_in":
+                m.push({ p: "blur", keys: [k(0, a.amount || 40), k(1, 0)] });
+                m.push({ p: "opacity", keys: [k(0, 0), k(0.6, op)] });
+                break;
+            case "blur_out":
+                m.push({ p: "blur", keys: [k(0, 0), k(1, a.amount || 40)] });
+                m.push({ p: "opacity", keys: [k(0.4, op), k(1, 0)] });
+                break;
+            case "spin_in":
+                m.push({ p: "rotation", keys: [k(0, rest.rotation - 180), k(1, rest.rotation)] });
+                m.push({ p: "scale", keys: [k(0, scaleBy(sc, 0)), k(1, sc)] });
+                m.push({ p: "opacity", keys: [k(0, 0), k(0.5, op)] });
+                break;
+            case "pulse":
+                m.push({ p: "scale", keys: [k(0, sc), k(0.3, scaleBy(sc, (a.amount || 115) / 100)), k(1, sc)] });
+                break;
+            default: fail("Unknown preset: " + preset);
+        }
+        return m;
+    }
+
+    commands.animate = function (a) {
+        var comp = findComp(a.comp), layers = [], i, j;
+        for (i = 0; i < a.layers.length; i++) layers.push(findLayer(comp, a.layers[i]));
+        var d = a.duration, isOut = OUT_PRESETS.hasOwnProperty(a.preset), n = layers.length;
+        if (a.times && n > 1 && a.times.length < n) fail("times has " + a.times.length + " entries but " + n + " layers were given");
+        var tg = "ADBE Transform Group", names = { position: "ADBE Position", scale: "ADBE Scale", rotation: "ADBE Rotate Z", opacity: "ADBE Opacity" };
+        var out = [];
+        for (i = 0; i < n; i++) {
+            var layer = layers[i], starts;
+            if (a.times) starts = n === 1 ? a.times : [a.times[i]];
+            else if (a.time !== undefined) starts = [a.time + i * a.stagger];
+            else if (isOut) starts = [layer.outPoint - d - (n - 1 - i) * a.stagger];
+            else starts = [layer.inPoint + i * a.stagger];
+            for (j = 0; j < starts.length; j++) if (starts[j] < 0) starts[j] = 0;
+            // Looked up fresh each time: adding an effect (blur_*) invalidates earlier property objects in AE.
+            var getProp = function (lyr, p) { return p === "blur" ? blurProp(lyr) : lyr.property(tg).property(names[p]); };
+            var props = { position: getProp(layer, "position"), scale: getProp(layer, "scale"), rotation: getProp(layer, "rotation"), opacity: getProp(layer, "opacity") };
+            if (props.position.dimensionsSeparated && (a.preset === "slide_in" || a.preset === "slide_out")) fail("'" + layer.name + "' has separated position dimensions; slide presets need them joined");
+            // The look the layer settles into (or leaves from), read once before adding keys.
+            var rest = {
+                position: restValue(props.position, starts[0] + (isOut ? 0 : d)), scale: restValue(props.scale, starts[0] + (isOut ? 0 : d)),
+                rotation: restValue(props.rotation, starts[0] + (isOut ? 0 : d)), opacity: restValue(props.opacity, starts[0] + (isOut ? 0 : d))
+            };
+            var cleared = {}, animated = [];
+            for (j = 0; j < starts.length; j++) {
+                var moves = presetMoves(layer, rest, a.preset, starts[j], d, a);
+                for (var q = 0; q < moves.length; q++) {
+                    var prop = getProp(layer, moves[q].p);
+                    if (a.replace && !cleared[moves[q].p]) { while (prop.numKeys > 0) prop.removeKey(prop.numKeys); cleared[moves[q].p] = true; }
+                    putKeys(prop, moves[q].keys, a.easing);
+                    if (j === 0) animated.push(moves[q].p);
+                }
+            }
+            out.push({ layer: layer.name, starts: starts, properties: animated });
+        }
+        return { preset: a.preset, duration: d, easing: a.easing, layers: out };
+    };
+
+    // ---- captions
+
+    commands.add_captions = function (a) {
+        var comp = findComp(a.comp), cues = a.cues, BLANK = " ";
+        if (!cues || !cues.length) fail("No captions to add");
+        var layer = comp.layers.addText(BLANK);
+        layer.name = a.name || "Captions";
+        var prop = textDocProp(layer), doc = prop.value;
+        if (a.font) doc.font = a.font;
+        doc.fontSize = a.fontSize || Math.round(comp.height * 0.045);
+        doc.applyFill = true;
+        doc.fillColor = a.color;
+        doc.justification = ParagraphJustification.CENTER_JUSTIFY;
+        prop.setValue(doc);
+        applyTransform(layer, { position: a.position || [comp.width / 2, comp.height * 0.85] });
+        function key(t, text) { var d = prop.value; d.text = text; prop.setValueAtTime(t, d); }
+        if (cues[0].start > 0) key(0, BLANK);
+        var frame = 1 / comp.frameRate, late = 0;
+        for (var i = 0; i < cues.length; i++) {
+            var c = cues[i], next = cues[i + 1];
+            key(c.start, c.text);
+            if (!next || next.start > c.end + frame / 2) key(c.end, BLANK);
+            if (c.start >= comp.duration) late++;
+        }
+        var info = { layer: describeLayer(layer), cues: cues.length, firstStart: cues[0].start, lastEnd: cues[cues.length - 1].end };
+        if (late) info.warning = late + " caption(s) start after the comp ends (" + comp.duration + "s); lengthen the comp with set_comp_settings";
+        return info;
+    };
+
+    // ---- social variants
+
+    commands.make_variants = function (a) {
+        var src = findComp(a.comp), out = [], rq = app.project.renderQueue;
+        for (var i = 0; i < a.formats.length; i++) {
+            var f = a.formats[i];
+            if (a.skipSameSize && f.width === src.width && f.height === src.height) continue;
+            var name = src.name + " " + (f.name || (f.width + "x" + f.height));
+            var v = app.project.items.addComp(name, f.width, f.height, src.pixelAspect, src.duration, src.frameRate);
+            v.bgColor = a.background || src.bgColor;
+            v.workAreaStart = src.workAreaStart;
+            v.workAreaDuration = src.workAreaDuration;
+            if (a.background) v.layers.addSolid(a.background, "Background", f.width, f.height, src.pixelAspect);
+            var nested = v.layers.add(src);
+            var k = Math[a.fit === "fit" ? "min" : "max"](f.width / src.width, f.height / src.height) * 100;
+            k = Math.round(k * 100) / 100;
+            var t = nested.property("ADBE Transform Group");
+            t.property("ADBE Scale").setValue([k, k, 100]);
+            t.property("ADBE Position").setValue([f.width / 2, f.height / 2]);
+            var entry = { id: v.id, name: name, width: f.width, height: f.height, scale: k };
+            if (a.addToRenderQueue) {
+                var item = rq.items.add(v), om = item.outputModule(1);
+                if (a.outputFolder) {
+                    var current = om.file ? om.file.name : "", dot = current.lastIndexOf("."), ext = dot > 0 ? current.substring(dot) : "";
+                    om.file = new File(a.outputFolder + "/" + name.replace(/[\/\\:*?"<>|]/g, "-") + ext);
+                }
+                entry.outputPath = om.file ? om.file.fsName : null;
+            }
+            out.push(entry);
+        }
+        if (!out.length) fail("Every requested format is the same size as '" + src.name + "'");
+        return { source: src.name, variants: out };
+    };
+
+    // ---- batch: many commands, one round trip, one undo step
+
+    var NOT_IN_BATCH = { batch: 1, render: 1, open_project: 1, run_script: 1 };
+    commands.batch = function (a) {
+        var results = [];
+        for (var i = 0; i < a.steps.length; i++) {
+            var st = a.steps[i];
+            if (!commands.hasOwnProperty(st.command) || NOT_IN_BATCH.hasOwnProperty(st.command)) fail("Step " + (i + 1) + ": '" + st.command + "' can't run in a batch");
+            try {
+                results.push({ tool: st.command, result: commands[st.command](st.args || {}) });
+            } catch (e) {
+                fail("Step " + (i + 1) + " (" + st.command + ") failed: " + String(e.message || e) +
+                    (i ? ". Steps 1-" + i + " were applied; Edit > Undo removes the whole batch" : ""));
+            }
+        }
+        return { steps: results.length, results: results };
+    };
+
     commands.add_comp_to_comp = function (a) {
         var target = findComp(a.comp), source = findComp(a.source);
         if (source === target) fail("Cannot nest a composition inside itself");
@@ -710,7 +938,7 @@
         try {
             var req = Json.parse(raw), fn = commands.hasOwnProperty(req.command) ? commands[req.command] : null;
             if (!fn) fail("Unknown command: " + req.command);
-            app.beginUndoGroup("MCP: " + req.command);
+            app.beginUndoGroup(req.command === "batch" && req.args && req.args.undoName ? req.args.undoName : "MCP: " + req.command);
             try { response = { id: id, ok: true, result: fn(req.args || {}) }; }
             finally { app.endUndoGroup(); }
             log("ok   " + req.command);

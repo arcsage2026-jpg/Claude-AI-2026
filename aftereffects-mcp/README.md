@@ -59,12 +59,13 @@ After Effects has no network API, so a small ScriptUI panel runs inside AE. It w
 | Layers | `add_text_layer`, `add_solid_layer` (also adjustment layers), `add_shape_layer`, `add_null_layer`, `set_layer_properties`, `duplicate_layer`, `delete_layer` |
 | Animation | `set_keyframes` (ease / strong ease / linear / hold), `set_property`, `apply_expression`, `apply_effect` |
 | Music sync | `add_music`, `audio_to_keyframes` (beat times, beat markers, drive any property from loudness), `add_markers` |
+| Faster editing | `animate` (motion presets, staggered or on beats), `add_captions` (SRT / WebVTT), `make_variants` (9:16, 1:1, 4:5, 16:9, 4:3), `batch` (many steps, one undo) |
 | Project & render | `import_file`, `save_project`, `open_project`, `add_to_render_queue`, `render` |
 | Advanced (off by default) | `run_script`: arbitrary ExtendScript |
 
 Comps can be named by name or id, or left out to use the active comp. Layers can be named by name or 1-based index. Property paths can be short (`"Position"`) or full (`"Effects/Gaussian Blur/Blurriness"`), using display names or match names. Use `inspect_layer` to find effect parameter names.
 
-Every command runs as one AE undo step (`Edit → Undo MCP: <command>`).
+Every command runs as one AE undo step (`Edit → Undo MCP: <command>`). A `batch` is one undo step for all of its steps.
 
 ## Music sync (Suno and other songs)
 
@@ -77,6 +78,14 @@ Suno has no public API, so make the song in Suno, download it (WAV is best, MP3 
 
 Tune beat detection with `peakThreshold` (fraction of the loudest moment, default 0.6) and `minBeatGap` (seconds, default 0.25). `audio_to_keyframes` finds AE's command by its English menu name, so it needs After Effects running in English.
 
+## Faster editing
+
+- **Motion presets.** *"Slide the three headlines in from the left, 0.1 s apart"*: `animate` with `slide_in`. Presets: `fade_in/out`, `slide_in/out` (any direction), `pop_in/out`, `scale_in/out`, `blur_in/out`, `spin_in`, `pulse`. Each preset keyframes from the layer's current position, scale and opacity, so the layer lands exactly where you placed it. Duration, easing and stagger default to the brand kit's `motion` settings.
+- **On the beat.** Pass the beat times from `audio_to_keyframes` as `times`: *"Pop each word in on the beat"* gives layer 1 the first beat, layer 2 the second, and so on. With one layer, *"pulse the logo on every beat"* repeats `pulse` at each time.
+- **Captions.** *"Add captions from ~/Videos/interview.srt"*: `add_captions` makes one caption layer in the brand body font and text colour, centred near the bottom, switching text at every cue. It takes SRT or WebVTT text, a file path, or a list of cues, and can shift every cue (`offset`), re-wrap lines (`maxCharsPerLine`) and uppercase them.
+- **Social sizes.** *"Make 9:16, 1:1 and 16:9 versions and queue them for render"*: `make_variants` creates a comp per shape with the original nested inside, scaled to fill the frame (`fit: "fit"` shows everything instead). Later edits to the original show up in every version.
+- **Batch.** Claude can send a whole scene (comp, layers, animation) as one `batch`: one round trip to After Effects and one undo step. If a step fails, the error names it, and Edit → Undo removes everything the batch did. `render`, `open_project` and `run_script` can't run inside a batch.
+
 ## Company brand kit
 
 Edit `config/brand.json`, or point `AE_MCP_BRAND_FILE` at a shared copy, to define brand colours, fonts and comp defaults:
@@ -86,7 +95,8 @@ Edit `config/brand.json`, or point `AE_MCP_BRAND_FILE` at a shared copy, to defi
   "name": "Your Company",
   "colors": { "primary": "#1E3A8A", "secondary": "#F59E0B", "text": "#FFFFFF" },
   "fonts":  { "heading": "Arial-BoldMT", "body": "ArialMT" },
-  "defaults": { "width": 1920, "height": 1080, "frameRate": 30, "duration": 10 }
+  "defaults": { "width": 1920, "height": 1080, "frameRate": 30, "duration": 10 },
+  "motion":   { "duration": 0.5, "easing": "ease_strong", "stagger": 0.1 }
 }
 ```
 
@@ -94,6 +104,7 @@ With the kit in place:
 - Any colour argument accepts a brand name (`"primary"`) as well as `#RRGGBB` or `[r,g,b]`.
 - `font` accepts a role (`"heading"`). Text uses the `body` font and `text` colour unless told otherwise.
 - `create_composition` uses the brand defaults for any setting you leave out.
+- `animate` uses the `motion` duration, easing and stagger unless told otherwise, so every video moves the same way.
 - Claude can read the kit as the `brand://kit` MCP resource.
 
 Fonts must be **PostScript names** (e.g. `Montserrat-Bold`). In AE, run `app.fonts` or check the font's info to find them.

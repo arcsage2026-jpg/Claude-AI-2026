@@ -7,6 +7,7 @@ import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
 import { AEBridge } from '../src/bridge.js';
 import { resolveColor } from '../src/brand.js';
+import { parseSubtitles, wrapCaption } from '../src/captions.js';
 import { createServer } from '../src/server.js';
 import { loadPanel } from './fake-ae.js';
 
@@ -44,7 +45,7 @@ describe('aftereffects-mcp end to end through the real panel script', () => {
   test('ping reaches the panel', async () => {
     const r = await s.call('ping');
     assert.equal(r.aeVersion, '26.0.0');
-    assert.equal(r.bridgeVersion, '1.0.0');
+    assert.equal(r.bridgeVersion, '1.1.0');
   });
 
   test('create_composition fills brand defaults and resolves brand colours', async () => {
@@ -217,6 +218,117 @@ describe('music sync tools', () => {
     assert.equal(r.target, 'LOGO');
     assert.equal(r.markers.length, 1);
   });
+});
+
+describe('faster editing: animate, captions, variants, batch', () => {
+  let s;
+  const keys = (layerName, path, comp) => {
+    const c = comp || s.ae.app.project.activeItem;
+    let p = c.layer(layerName);
+    for (const part of path) p = p.property(part);
+    return p.keys.map((k) => ({ time: Math.round(k.time * 1000) / 1000, value: Array.isArray(k.value) || (k.value && k.value.length !== undefined && typeof k.value !== 'string') ? [...k.value] : k.value }));
+  };
+  before(async () => {
+    s = await connect();
+    await s.call('create_composition', { name: 'Reel' });
+    for (const [name, y] of [['A', 300], ['B', 600], ['C', 900]]) await s.call('add_text_layer', { text: name, name, position: [540, y] });
+  });
+  after(async () => { await s.close(); });
+
+  test('animate slide_in staggers layers and lands on their current position', async () => {
+    const r = await s.call('animate', { layers: ['A', 'B', 'C'], preset: 'slide_in', time: 1, stagger: 0.2 });
+    assert.deepEqual(r.layers.map((l) => l.starts[0]), [1, 1.2, 1.4]);
+    assert.deepEqual(r.layers[1].properties, ['position', 'opacity']);
+    assert.equal(r.easing, 'ease_strong');
+    const pos = keys('B', ['ADBE Transform Group', 'ADBE Position']);
+    assert.deepEqual(pos, [{ time: 1.2, value: [540 - 162, 600] }, { time: 1.7, value: [540, 600] }]);
+    const op = keys('B', ['ADBE Transform Group', 'ADBE Opacity']);
+    assert.deepEqual(op, [{ time: 1.2, value: 0 }, { time: 1.45, value: 100 }]);
+  });
+
+  test('animate pulse repeats on one layer at every beat time', async () => {
+    await s.call('add_text_layer', { text: 'LOGO', name: 'LOGO' });
+    const r = await s.call('animate', { layers: ['LOGO'], preset: 'pulse', times: [0, 1, 2], duration: 0.4, amount: 120 });
+    assert.deepEqual(r.layers[0].starts, [0, 1, 2]);
+    const sc = keys('LOGO', ['ADBE Transform Group', 'ADBE Scale']);
+    assert.equal(sc.length, 9);
+    assert.deepEqual(sc[1], { time: 0.12, value: [120, 120, 120] });
+    assert.deepEqual(sc[8], { time: 2.4, value: [100, 100, 100] });
+  });
+
+  test('animate blur_in adds a blur effect; bad times are refused', async () => {
+    await s.call('animate', { layers: ['C'], preset: 'blur_in', time: 3 });
+    const blur = keys('C', ['ADBE Effect Parade', 'MCP Blur', 1]);
+    assert.deepEqual(blur, [{ time: 3, value: 40 }, { time: 3.5, value: 0 }]);
+    assert.match((await s.call('animate', { layers: ['A', 'B'], preset: 'fade_in', times: [1] })).error, /times has 1 entries but 2 layers/);
+  });
+
+  test('add_captions builds one caption layer from SRT, with offset, wrapping and brand styling', async () => {
+    const srt = '1\n00:00:01,000 --> 00:00:02,500\nhello there <i>friend</i>\n\n2\n00:00:02,500 --> 00:00:04,000\nsecond line here\n\n3\n00:00:05,000 --> 00:00:06,000\nlast';
+    const r = await s.call('add_captions', { srt, offset: 0.5, maxCharsPerLine: 12, uppercase: true });
+    assert.equal(r.cues, 3);
+    assert.equal(r.layer.name, 'Captions');
+    assert.deepEqual(r.layer.position, [540, 1920 * 0.85]);
+    const texts = keys('Captions', ['ADBE Text Properties', 'ADBE Text Document']).map((k) => [k.time, k.value.text]);
+    // No gap between cue 1 and 2, so no blank key at 3.0.
+    assert.deepEqual(texts, [[0, ' '], [1.5, 'HELLO THERE\nFRIEND'], [3, 'SECOND LINE\nHERE'], [4.5, ' '], [5.5, 'LAST'], [6.5, ' ']]);
+    const doc = s.ae.app.project.activeItem.layer('Captions').property('ADBE Text Properties').property('ADBE Text Document').value;
+    assert.equal(doc.font, 'Acme-Regular');
+    assert.deepEqual([...doc.fillColor], [1, 1, 1]);
+    assert.equal(doc.fontSize, Math.round(1920 * 0.045));
+    assert.equal(r.warning, undefined);
+    const late = await s.call('add_captions', { name: 'Late', cues: [{ start: 7, end: 8, text: 'after the end' }] });
+    assert.match(late.warning, /1 caption\(s\) start after the comp ends \(6s\)/);
+    assert.match((await s.call('add_captions', {})).error, /Pass srt, path or cues/);
+  });
+
+  test('make_variants nests the comp in other shapes, fills the frame and can queue renders', async () => {
+    const r = await s.call('make_variants', { comp: 'Reel', addToRenderQueue: true, outputFolder: '/exports' });
+    assert.deepEqual(r.variants.map((v) => [v.name, v.width, v.height]), [['Reel 1x1', 1080, 1080], ['Reel 16x9', 1920, 1080]]);
+    assert.equal(r.variants[1].scale, 177.78);
+    assert.equal(r.variants[1].outputPath, '/exports/Reel 16x9.mov');
+    const fit = await s.call('make_variants', { comp: 'Reel', formats: [{ name: 'Banner', width: 1500, height: 500 }], fit: 'fit', background: 'primary' });
+    assert.equal(fit.variants[0].scale, 26.04);
+    const banner = s.ae.app.project.items.find((i) => i.name === 'Reel Banner');
+    assert.deepEqual(banner._layers.map((l) => l.name), ['Reel', 'Background']);
+  });
+
+  test('batch runs many tools as one undo step, resolving brand values per step', async () => {
+    const undoBefore = s.ae.app.undo.length;
+    const r = await s.call('batch', {
+      undoName: 'Build end card',
+      steps: [
+        { tool: 'create_composition', args: { name: 'End Card', bgColor: 'primary' } },
+        { tool: 'add_text_layer', args: { text: 'Subscribe', name: 'CTA', font: 'heading' } },
+        { tool: 'animate', args: { layers: ['CTA'], preset: 'pop_in', time: 0.5 } },
+      ],
+    });
+    assert.equal(r.steps, 3);
+    assert.deepEqual(s.ae.app.undo.slice(undoBefore), ['Build end card']);
+    const endCard = s.ae.app.project.items.find((i) => i.name === 'End Card');
+    assert.deepEqual([...endCard.bgColor], [1, 0, 0]);
+    assert.equal(keys('CTA', ['ADBE Transform Group', 'ADBE Scale'], endCard).length, 3);
+  });
+
+  test('batch reports the failing step and rejects bad or unsafe steps before touching AE', async () => {
+    let r = await s.call('batch', { steps: [{ tool: 'add_null_layer', args: { name: 'ok' } }, { tool: 'delete_layer', args: { layer: 'nope' } }] });
+    assert.match(r.error, /Step 2 \(delete_layer\) failed: Layer not found.*Steps 1-1 were applied/);
+    r = await s.call('batch', { steps: [{ tool: 'render' }] });
+    assert.match(r.error, /Step 1 \(render\): not allowed inside batch/);
+    r = await s.call('batch', { steps: [{ tool: 'nope' }] });
+    assert.match(r.error, /Step 1 \(nope\): unknown tool/);
+    r = await s.call('batch', { steps: [{ tool: 'add_text_layer', args: { text: 'x' } }, { tool: 'add_shape_layer', args: { shape: 'triangle' } }] });
+    assert.match(r.error, /Step 2 \(add_shape_layer\): shape:/);
+    r = await s.call('batch', { steps: [{ tool: 'add_solid_layer', args: { color: 'not-a-colour' } }] });
+    assert.match(r.error, /Step 1 \(add_solid_layer\): Unknown colour/);
+  });
+});
+
+test('parseSubtitles reads WebVTT with hours-less times, settings and voice tags', () => {
+  const vtt = 'WEBVTT\n\nNOTE made in Suno\n\n00:01.000 --> 00:02.000 align:center\n<v Singer>Oh oh</v>\n\nintro\n01:00:00.5 --> 01:00:01.250\nLate';
+  assert.deepEqual(parseSubtitles(vtt), [{ start: 1, end: 2, text: 'Oh oh' }, { start: 3600.5, end: 3601.25, text: 'Late' }]);
+  assert.throws(() => parseSubtitles('just words'), /No captions found/);
+  assert.equal(wrapCaption('one two three four', 9), 'one two\nthree\nfour');
 });
 
 test('bridge times out and withdraws the command when AE is not listening', async () => {

@@ -17,7 +17,12 @@ export function loadPanel({ bridgeDir, allowRawScript = false }) {
   const ParagraphJustification = { LEFT_JUSTIFY: 1, CENTER_JUSTIFY: 2, RIGHT_JUSTIFY: 3 };
   function KeyframeEase(speed, influence) { this.speed = speed; this.influence = influence; }
 
+  // AE hands out a fresh copy of a TextDocument each time it is read.
+  const copy = (v) => (v && typeof v === 'object' && !Array.isArray(v) ? { ...v } : v);
+
   class Property {
+    get value() { return copy(this._value); }
+    set value(v) { this._value = v; }
     constructor(name, matchName, value, valueType = PropertyValueType.OneD) {
       Object.assign(this, { name, matchName, value, propertyValueType: valueType, propertyType: PropertyType.PROPERTY });
       this.keys = [];
@@ -32,10 +37,20 @@ export function loadPanel({ bridgeDir, allowRawScript = false }) {
     setValue(v) { this.value = v; }
     setValueAtTime(t, v) { const i = this.keys.findIndex((k) => k.time === t); if (i >= 0) this.keys[i].value = v; else this.setValueAtKey(this.addKey(t), v); }
     keyTime(i) { return this.keys[i - 1].time; }
-    keyValue(i) { return this.keys[i - 1].value; }
+    keyValue(i) { return copy(this.keys[i - 1].value); }
+    valueAtTime(t) {
+      if (!this.keys.length) return this.value;
+      const before = this.keys.filter((k) => k.time <= t);
+      return copy((before.length ? before[before.length - 1] : this.keys[0]).value);
+    }
+    nearestKeyIndex(t) {
+      let best = 0;
+      this.keys.forEach((k, i) => { if (Math.abs(k.time - t) < Math.abs(this.keys[best].time - t)) best = i; });
+      return best + 1;
+    }
     addKey(t) { this.keys.push({ time: t }); this.keys.sort((a, b) => a.time - b.time); return this.keys.findIndex((k) => k.time === t) + 1; }
     removeKey(i) { this.keys.splice(i - 1, 1); }
-    setValueAtKey(i, v) { this.keys[i - 1].value = v; }
+    setValueAtKey(i, v) { this.keys[i - 1].value = copy(v); }
     setInterpolationTypeAtKey(i, inT, outT) { this.keys[i - 1].interp = [inT, outT]; }
     setTemporalEaseAtKey(i, inE, outE) {
       const dims = this.propertyValueType === PropertyValueType.TwoD ? 2 : this.propertyValueType === PropertyValueType.ThreeD ? 3 : 1;
@@ -172,7 +187,16 @@ export function loadPanel({ bridgeDir, allowRawScript = false }) {
     file: null,
     dirty: false,
     bitsPerChannel: 8,
-    renderQueue: { numItems: 0 },
+    renderQueue: {
+      numItems: 0,
+      items: {
+        add: (comp) => {
+          project.renderQueue.numItems += 1;
+          const om = { file: { name: `${comp.name}.mov`, fsName: `/renders/${comp.name}.mov` } };
+          return { comp, outputModule: () => om };
+        },
+      },
+    },
     get numItems() { return this.items.length; },
     item(i) { return this.items[i - 1]; },
   };

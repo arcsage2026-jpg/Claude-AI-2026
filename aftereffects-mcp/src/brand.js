@@ -11,9 +11,9 @@ const DEFAULT_BRAND_FILE = path.join(path.dirname(fileURLToPath(import.meta.url)
 export function loadBrand(file = process.env.AE_MCP_BRAND_FILE || DEFAULT_BRAND_FILE) {
   try {
     const brand = JSON.parse(readFileSync(file, 'utf8'));
-    return { name: brand.name || 'Company', colors: brand.colors || {}, fonts: brand.fonts || {}, defaults: brand.defaults || {} };
+    return { name: brand.name || 'Company', colors: brand.colors || {}, fonts: brand.fonts || {}, defaults: brand.defaults || {}, motion: brand.motion || {} };
   } catch (err) {
-    if (err.code === 'ENOENT') return { name: 'Company', colors: {}, fonts: {}, defaults: {} };
+    if (err.code === 'ENOENT') return { name: 'Company', colors: {}, fonts: {}, defaults: {}, motion: {} };
     throw new Error(`Could not read brand file ${file}: ${err.message}`);
   }
 }
