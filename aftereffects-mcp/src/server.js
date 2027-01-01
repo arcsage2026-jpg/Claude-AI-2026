@@ -1,10 +1,11 @@
 // Tool definitions for the After Effects MCP server.
 
-import { appendFile } from 'node:fs/promises';
+import { appendFile, readFile } from 'node:fs/promises';
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { z } from 'zod';
 import { AEBridge, DEFAULT_BRIDGE_DIR } from './bridge.js';
 import { loadBrand, resolveColor, resolveFont } from './brand.js';
+import { parseSubtitles, wrapCaption } from './captions.js';
 
 export function createServer({
   bridge = new AEBridge({
@@ -15,7 +16,7 @@ export function createServer({
   allowRawScript = process.env.AE_MCP_ALLOW_RAW_SCRIPT === '1',
   auditLog = process.env.AE_MCP_AUDIT_LOG,
 } = {}) {
-  const server = new McpServer({ name: 'aftereffects-mcp', version: '1.0.0' });
+  const server = new McpServer({ name: 'aftereffects-mcp', version: '1.1.0' });
 
   const comp = z.union([z.string(), z.number().int()]).optional()
     .describe('Composition name or numeric id. Omit to use the active composition.');
@@ -41,11 +42,15 @@ export function createServer({
     await appendFile(auditLog, line + '\n').catch(() => {});
   }
 
+  // Every tool's schema and arg mapping, so `batch` can validate and map its steps the same way.
+  const registry = new Map();
+
   // Registers a tool that forwards (optionally transformed) args to the AE panel.
   function tool(name, description, inputSchema, { map = (a) => a, timeoutMs, readOnly = false } = {}) {
+    registry.set(name, { schema: z.object(inputSchema), map, readOnly });
     server.registerTool(name, { description, inputSchema, annotations: { readOnlyHint: readOnly } }, async (args) => {
       try {
-        const payload = map(args);
+        const payload = await map(args);
         const result = await bridge.send(name, payload, timeoutMs ? { timeoutMs } : undefined);
         if (!readOnly) await audit(name, payload, 'ok');
         return { content: [{ type: 'text', text: JSON.stringify(result, null, 2) }] };
@@ -252,6 +257,102 @@ export function createServer({
       label: z.number().int().min(0).max(16).optional().describe('AE label colour index'),
     })).min(1),
     replace: z.boolean().optional().describe('Remove existing markers first'),
+  });
+
+  // ---- faster, smarter editing
+
+  const motion = { duration: 0.5, easing: 'ease_strong', stagger: 0.1, ...brand.motion };
+  const easing = z.enum(['ease', 'ease_strong', 'linear', 'hold']);
+
+  tool('animate', `Animate layers in or out with a ready-made motion preset, keyframed from each layer's current look (so it ends, or starts, exactly where the layer is now). Give several layers to stagger them, or pass \`times\` (e.g. beat times from audio_to_keyframes) to start each one on a beat. With one layer and several times, "pulse" and other presets repeat on that layer at every time. Presets: fade_in, fade_out, slide_in, slide_out, pop_in, pop_out, scale_in, scale_out, blur_in, blur_out, spin_in, pulse.`, {
+    comp,
+    layers: z.array(layer).min(1).describe('Layers to animate, in the order they should move'),
+    preset: z.enum(['fade_in', 'fade_out', 'slide_in', 'slide_out', 'pop_in', 'pop_out', 'scale_in', 'scale_out', 'blur_in', 'blur_out', 'spin_in', 'pulse']),
+    time: z.number().min(0).optional().describe('Start time in seconds. Default: each layer\'s in point (or, for *_out presets, its out point minus the duration)'),
+    times: z.array(z.number().min(0)).min(1).optional().describe('Start time per layer (or, with one layer, every time to repeat it). Overrides time and stagger'),
+    duration: z.number().positive().optional().describe(`Seconds per move (brand default ${motion.duration})`),
+    stagger: z.number().min(0).optional().describe(`Seconds between one layer and the next (brand default ${motion.stagger})`),
+    easing: easing.optional().describe(`Brand default "${motion.easing}"`),
+    direction: z.enum(['left', 'right', 'up', 'down']).optional().describe('slide_in: the side it enters from (default left). slide_out: the side it leaves towards (default right)'),
+    distance: z.number().positive().optional().describe('slide_*: pixels to travel (default 15% of the comp width or height)'),
+    amount: z.number().positive().optional().describe('pulse: peak scale in % of the current scale (default 115); blur_*: blurriness (default 40)'),
+    replace: z.boolean().optional().describe('Remove existing keyframes on the properties this preset animates first'),
+  }, {
+    map: (a) => ({ duration: motion.duration, stagger: motion.stagger, easing: motion.easing, ...a }),
+  });
+
+  tool('add_captions', 'Turn an SRT or WebVTT subtitle file into an on-brand caption layer: one text layer whose Source Text changes at every cue. Pass the subtitle text, a path to the file, or the cues themselves.', {
+    comp,
+    srt: z.string().optional().describe('SRT or WebVTT text'),
+    path: z.string().optional().describe('Path to an .srt or .vtt file on the machine running this MCP server'),
+    cues: z.array(z.object({ start: z.number().min(0), end: z.number().min(0), text: z.string() })).optional(),
+    offset: z.number().optional().describe('Seconds added to every cue (e.g. when the video starts later in the comp)'),
+    name: z.string().optional().describe('Layer name (default "Captions")'),
+    font: z.string().optional().describe('Brand font role or PostScript name (default brand body font)'),
+    fontSize: z.number().positive().optional().describe('Default 4.5% of the comp height'),
+    color: color.optional().describe('Default brand "text" colour, else white'),
+    position: vec.optional().describe('Default centred, 85% of the way down'),
+    maxCharsPerLine: z.number().int().positive().optional().describe('Re-wrap each caption to this many characters per line'),
+    uppercase: z.boolean().optional(),
+  }, {
+    map: async (a) => {
+      let cues = a.cues;
+      if (!cues) {
+        const text = a.srt ?? (a.path ? await readFile(a.path, 'utf8') : undefined);
+        if (text === undefined) throw new Error('Pass srt, path or cues.');
+        cues = parseSubtitles(text);
+      }
+      const offset = a.offset || 0;
+      cues = cues.map((c) => {
+        let t = wrapCaption(c.text, a.maxCharsPerLine);
+        if (a.uppercase) t = t.toUpperCase();
+        return { start: Math.max(0, c.start + offset), end: Math.max(0, c.end + offset), text: t };
+      });
+      const out = { comp: a.comp, cues, name: a.name, fontSize: a.fontSize, position: a.position, font: resolveFont(brand, a.font) };
+      const c = a.color ?? (brand.colors.text ? 'text' : undefined);
+      out.color = c === undefined ? [1, 1, 1] : resolveColor(brand, c);
+      return out;
+    },
+  });
+
+  const FORMATS = { '9:16': [1080, 1920], '1:1': [1080, 1080], '4:5': [1080, 1350], '16:9': [1920, 1080], '4:3': [1440, 1080] };
+  tool('make_variants', `Make social versions of a comp in other shapes (${Object.keys(FORMATS).join(', ')} or any size). Each variant is a new comp with the original nested inside, scaled to fill the frame (or fit inside it), so edits to the original show up in every version. Optionally queues them all for render.`, {
+    comp,
+    formats: z.array(z.union([z.enum(Object.keys(FORMATS)), z.object({ name: z.string().optional(), width: z.number().int().positive(), height: z.number().int().positive() })]))
+      .min(1).optional().describe('Default ["9:16", "1:1", "16:9"], skipping the original\'s own size'),
+    fit: z.enum(['fill', 'fit']).optional().describe('"fill" (default) crops to cover the frame; "fit" shows everything, with bars'),
+    background: color.optional().describe('Colour behind the nested comp (visible with fit)'),
+    addToRenderQueue: z.boolean().optional(),
+    outputFolder: z.string().optional().describe('With addToRenderQueue: folder for the rendered files, named after each variant'),
+  }, {
+    map: (a) => ({
+      ...colors(a, 'background'),
+      formats: (a.formats || ['9:16', '1:1', '16:9']).map((f) => (typeof f === 'string' ? { name: f.replace(':', 'x'), width: FORMATS[f][0], height: FORMATS[f][1] } : f)),
+      skipSameSize: !a.formats,
+    }),
+  });
+
+  const NOT_IN_BATCH = new Set(['batch', 'render', 'open_project', 'run_script', 'ping']);
+  tool('batch', 'Run several tools in one go: one round trip to After Effects and ONE undo step (Ctrl/Cmd+Z undoes the whole batch). Much faster for building a scene. Steps run in order and stop at the first error, which reports the step number; earlier steps stay done. Each step is { tool, args } with the same args that tool takes. Not allowed inside a batch: ' + [...NOT_IN_BATCH].join(', ') + '.', {
+    steps: z.array(z.object({ tool: z.string(), args: z.record(z.any()).optional() })).min(1).max(200),
+    undoName: z.string().optional().describe('Name shown in Edit > Undo (default "MCP: batch")'),
+  }, {
+    timeoutMs: 180000,
+    map: async (a) => {
+      const steps = [];
+      for (const [i, step] of a.steps.entries()) {
+        const where = `Step ${i + 1} (${step.tool})`;
+        const entry = registry.get(step.tool);
+        if (!entry) throw new Error(`${where}: unknown tool`);
+        if (NOT_IN_BATCH.has(step.tool)) throw new Error(`${where}: not allowed inside batch; call it on its own`);
+        const parsed = entry.schema.safeParse(step.args || {});
+        if (!parsed.success) throw new Error(`${where}: ${parsed.error.issues.map((x) => `${x.path.join('.') || 'args'}: ${x.message}`).join('; ')}`);
+        let args;
+        try { args = await entry.map(parsed.data); } catch (err) { throw new Error(`${where}: ${err.message}`); }
+        steps.push({ command: step.tool, args });
+      }
+      return { steps, undoName: a.undoName };
+    },
   });
 
   tool('add_to_render_queue', 'Queue a composition for render. Returns the available template names.', {

@@ -1,6 +1,6 @@
 {
   "name": "aftereffects-mcp",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "MCP server that lets Claude drive Adobe After Effects 2026 through a ScriptUI bridge panel",
   "private": true,
   "type": "module",
